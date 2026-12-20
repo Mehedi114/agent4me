@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { PROVIDERS, PROVIDER_MAP } from "@/lib/providers";
 import { decrypt, encrypt, maskKey } from "@/lib/crypto";
 import { deleteProvider, listProviders, saveProvider, uid } from "@/lib/store";
+import { adminKeys, entryFrom } from "@/lib/adminKeys";
 import type { ProviderKeyRecord } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +25,13 @@ function publicView(p: ProviderKeyRecord) {
 
 export async function GET() {
   const records = listProviders();
+  const admin = await adminKeys();
   return NextResponse.json({
+    keySource: records.length ? "local" : admin ? "admin" : null,
     providers: PROVIDERS.map((def) => {
       const rec = records.find((r) => r.provider === def.id);
+      const fromAdmin = entryFrom(admin, def.id);
+      const adminHas = Boolean(fromAdmin?.key);
       return {
         id: def.id,
         label: def.label,
@@ -37,11 +42,11 @@ export async function GET() {
         keyless: def.keyless ?? false,
         keyFormat: def.keyFormat ?? "",
         keyUrl: def.keyUrl ?? "",
-        configured: Boolean(rec),
-        enabled: rec?.enabled ?? false,
-        hint: rec?.hint ?? "",
+        configured: Boolean(rec) || adminHas,
+        enabled: rec?.enabled ?? adminHas,
+        hint: rec?.hint ?? (adminHas ? "admin panel" : ""),
         recordId: rec?.id ?? null,
-        customBaseUrl: rec?.baseUrl ?? "",
+        customBaseUrl: rec?.baseUrl ?? fromAdmin?.baseUrl ?? "",
       };
     }),
     saved: records.map(publicView),

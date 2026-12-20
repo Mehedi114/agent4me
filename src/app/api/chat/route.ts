@@ -13,6 +13,7 @@ import {
 } from "@/lib/store";
 import { toolsByName, executeTool } from "@/lib/tools";
 import { streamLLM, type ChatMsg } from "@/lib/llm";
+import { adminKeys, entryFrom } from "@/lib/adminKeys";
 import type { Message, RunStep, StreamEvent, ToolCallRec } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -61,8 +62,9 @@ export async function POST(req: Request) {
         const agent = body.agentId ? getAgent(String(body.agentId)) : undefined;
         if (body.agentId && !agent) throw new Error("Agent not found");
 
-        modelName = String(body.model || agent?.model || "").trim();
-        if (!modelName) throw new Error("No model selected");
+        modelName = String(
+          body.model || agent?.model || process.env.DEFAULT_MODEL || "demo-fast"
+        ).trim();
         const prov = resolveProvider(modelName, body.provider || agent?.provider);
         providerId = prov.id;
         kind = agent ? "agent" : "chat";
@@ -76,14 +78,21 @@ export async function POST(req: Request) {
         } else if (prov.keyless) {
           apiKey = "local";
         } else {
+          // local store first, then the external admin panel (Cloudflare repo)
           const rec = listProviders().find((p) => p.provider === prov.id && p.enabled);
-          if (!rec) {
-            throw new Error(
-              `No API key configured for ${prov.label}. Open the Models page and add one (or switch to the Demo model).`
-            );
+          if (rec) {
+            apiKey = decrypt(rec.apiKeyEnc);
+            baseUrl = rec.baseUrl || undefined;
+          } else {
+            const admin = entryFrom(await adminKeys(), prov.id);
+            if (!admin?.key) {
+              throw new Error(
+                `No API key for ${prov.label}. Add it in your admin panel (ADMIN_API_URL).`
+              );
+            }
+            apiKey = admin.key;
+            baseUrl = admin.baseUrl || undefined;
           }
-          apiKey = decrypt(rec.apiKeyEnc);
-          baseUrl = rec.baseUrl || undefined;
         }
 
         // --- conversation + persist incoming messages ---

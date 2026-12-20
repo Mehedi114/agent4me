@@ -7,37 +7,27 @@ import {
   IconActivity,
   IconBot,
   IconChat,
-  IconModels,
   IconMoon,
   IconSettings,
-  IconSwords,
   IconSun,
-  IconTrophy,
 } from "./icons";
 
 const DESKTOP_ITEMS = [
   { href: "/chat", label: "Chat", icon: IconChat },
-  { href: "/arena", label: "Arena", icon: IconSwords },
-  { href: "/leaderboard", label: "Leaderboard", icon: IconTrophy },
   { href: "/agents", label: "Agents", icon: IconBot },
-  { href: "/models", label: "Models", icon: IconModels },
   { href: "/activity", label: "Activity", icon: IconActivity },
 ];
 
 const TAB_ITEMS = [
   { href: "/chat", label: "Chat", icon: IconChat },
-  { href: "/arena", label: "Arena", icon: IconSwords },
-  { href: "/leaderboard", label: "Top", icon: IconTrophy },
   { href: "/agents", label: "Agents", icon: IconBot },
-  { href: "/models", label: "Models", icon: IconModels },
+  { href: "/activity", label: "Activity", icon: IconActivity },
+  { href: "/settings", label: "Settings", icon: IconSettings },
 ];
 
 const TITLES: Record<string, string> = {
   "/chat": "Chat",
-  "/arena": "Arena",
-  "/leaderboard": "Leaderboard",
   "/agents": "Agents",
-  "/models": "Models & Keys",
   "/activity": "Activity",
   "/settings": "Settings",
 };
@@ -130,7 +120,7 @@ export default function Nav() {
             <ThemeButton />
             <Link
               href="/settings"
-              className={`btn btn-ghost btn-icon ${pathname === "/settings" ? "opacity-100" : ""}`}
+              className="hidden md:inline-flex btn btn-ghost btn-icon"
               aria-label="Settings"
               title="Settings"
             >
@@ -145,7 +135,7 @@ export default function Nav() {
         className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-line"
         style={{ background: "var(--bg)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-4 h-16">
           {TAB_ITEMS.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             return (

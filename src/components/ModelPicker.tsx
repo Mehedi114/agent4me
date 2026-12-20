@@ -101,7 +101,7 @@ export default function ModelPicker({ value, provider, onChange, size = "md", al
 
           {rest.length > 0 && (
             <div className="p-3 border-b border-line">
-              <div className="label !mb-1.5">Needs an API key</div>
+              <div className="label !mb-1.5">More providers</div>
               <div className="flex flex-col gap-1">
                 {rest.map((s) => (
                   <ProviderGroup
@@ -164,13 +164,8 @@ function ProviderGroup({
       <button
         type="button"
         className="w-full flex items-center gap-2.5 px-2.5 py-2 text-left text-sm font-semibold hover:bg-surface2 transition-colors rounded-lg"
-        style={{ opacity: muted ? 0.55 : 1 }}
-        onClick={() => {
-          if (hasKey) setExpand((x) => !x);
-          else if (typeof window !== "undefined") {
-            window.location.href = "/models";
-          }
-        }}
+        style={{ opacity: muted ? 0.65 : 1 }}
+        onClick={() => setExpand((x) => !x)}
       >
         <span
           className="w-6 h-6 rounded-md grid place-items-center text-[11px] font-black text-white shrink-0"
@@ -185,8 +180,8 @@ function ProviderGroup({
             <IconCheck size={11} /> {status.hint || "key saved"}
           </span>
         )}
-        {!hasKey && <span className="text-[11px] muted">add key</span>}
-        {hasKey && status.models.length > 1 && (
+        
+        {status.models.length > 1 && (
           <span className="text-[11px] muted">{expand ? "▾" : "▸"}</span>
         )}
       </button>

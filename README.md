@@ -1,20 +1,37 @@
-# ⚡ Agent4Me — Agentic Dashboard
+# ⚡ Agent4Me — Chat Client
 
-A self-hosted, mobile-friendly dashboard for **multiple LLM providers** — chat with any model,
-build **agents with live tools**, and keep every API key in one encrypted place.
-
-> Works on your PC and your phone: responsive layout (sidebar on desktop, bottom tab-bar on
-> mobile), streaming chat, PWA-friendly meta tags.
+Clean, mobile-friendly **chat client** for multiple LLM providers — ChatGPT-style UI.
+Keys & admin live in a **separate admin-panel repo** (e.g. Cloudflare Worker + KV/D1);
+this app fetches them from there.
 
 ## ✨ Features
 
-| Area | What you get |
-| --- | --- |
-| 💬 **Chat** | Streaming multi-model chat, conversation history, regenerate, stop, copy, markdown + code blocks |
-| 🤖 **Agents** | Persona + system prompt + model + temperature + **tools** (clock, calculator, web fetch) — launch with one tap |
-| 🔑 **Models & keys** | OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, DeepSeek, Mistral, xAI, Ollama + built-in **Demo** model (no key needed). Keys are **AES-256-GCM encrypted** server-side, never sent back to the browser |
-| 📊 **Activity** | Every run with latency, tokens and the exact tool steps it took |
-| 🎨 **UI** | Dark/light theme, toasts, skeletons, empty states, safe-area aware mobile nav |
+- 💬 **Chat** — streaming replies, conversation history, live tool steps (clock, calculator, web fetch), regenerate/stop/copy
+- 🤖 **Agents** — persona + model + system prompt + tools, one tap to chat
+- 📊 **Activity** — every run: latency, tokens, tool steps
+- ⚙️ **Settings** — theme, backup export/import, optional `APP_PIN` lock
+- 📱 Responsive: top nav on desktop, bottom tabs on mobile; dark & light themes
+
+## 🔑 API keys — admin panel (Cloudflare)
+
+Set in `.env.local`:
+
+```env
+ADMIN_API_URL=https://your-admin.example.workers.dev   # admin panel base URL
+ADMIN_API_KEY=secret                                    # optional, sent as x-admin-key
+DEFAULT_MODEL=gpt-4o                                   # default chat model (fallback: demo-fast)
+```
+
+**Contract** (implement in your admin repo):
+
+```
+GET {ADMIN_API_URL}/api/keys
+Headers: x-admin-key: {ADMIN_API_KEY}
+Response: { "providers": { "openai": { "key": "sk-…", "baseUrl": "optional" }, … } }
+```
+
+Keys are cached 5 min in memory. Local keys stored via `POST /api/providers` still win
+over admin-panel keys (dev fallback).
 
 ## 🚀 Quick start
 
@@ -23,46 +40,18 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-1. Open **Models** → add an API key (or just chat with the **Demo** model immediately).
-2. Open **Agents** → create an agent (e.g. “Research Helper” with web-fetch enabled).
-3. Chat — ask *“What's the current time?”* to watch the tool loop run live.
-
-### Production
-
-```bash
-npm run build
-npm start
-```
-
-## 🔐 Environment variables (optional)
-
-Create `.env.local`:
-
-```env
-APP_SECRET=change-me-to-a-long-random-string   # passphrase that encrypts stored API keys
-APP_PIN=1234                                   # optional PIN gate for the whole dashboard
-```
+Zero-config: the built-in **Demo** model works immediately.
 
 ## 🗄️ Storage
 
-All data lives in `.data/db.json` (git-ignored): providers, agents, conversations, messages and
-runs. Export/Import a JSON backup from **Settings**.
+`.data/db.json` (git-ignored): local provider keys (optional), agents, conversations,
+runs. Backup/restore from **Settings**.
 
 ## 🛠️ Stack
 
-- **Next.js 15** (App Router, route handlers with NDJSON streaming)
-- **React 19 + TypeScript**
-- **Tailwind CSS 3** design system with CSS-variable theming
-- `react-markdown` + `remark-gfm` for chat rendering
-- Provider layer: OpenAI-compatible streaming for most vendors, native Anthropic Messages API,
-  and a built-in offline demo model
-
-## 📱 Deploy
-
-Any Node host works (Vercel, Railway, Docker, a VPS). Point your phone at the deployed URL —
-keys and chats follow you because they live on the server.
+Next.js 15 · React 19 · TypeScript · Tailwind 3 · NDJSON streaming proxy
+(OpenAI-compatible + native Anthropic + offline demo model)
 
 ## 📄 License
 
-MIT — do whatever you like, at your own risk. Keep the dashboard on a private URL; it holds your
-API keys.
+MIT — keep the dashboard private; it can hold keys.

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { PROVIDER_MAP } from "@/lib/providers";
 import { decrypt } from "@/lib/crypto";
 import { listProviders } from "@/lib/store";
+import { adminKeys, entryFrom } from "@/lib/adminKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +17,19 @@ export async function POST(req: Request) {
     }
 
     const rec = listProviders().find((p) => p.provider === def.id);
-    if (!rec || (!def.keyless && !rec.apiKeyEnc))
-      return NextResponse.json({ ok: false, message: `No API key saved for ${def.label}` });
-
-    const apiKey = rec.apiKeyEnc ? decrypt(rec.apiKeyEnc) : "ollama";
-    const base = (rec.baseUrl || def.baseUrl).replace(/\/$/, "");
+    let apiKey = rec?.apiKeyEnc ? decrypt(rec.apiKeyEnc) : "";
+    let base = (rec?.baseUrl || def.baseUrl).replace(/\/$/, "");
+    if (!apiKey && !def.keyless) {
+      const admin = entryFrom(await adminKeys(), def.id);
+      if (!admin?.key)
+        return NextResponse.json({
+          ok: false,
+          message: `No key for ${def.label} (local or admin panel)`,
+        });
+      apiKey = admin.key;
+      base = (admin.baseUrl || def.baseUrl).replace(/\/$/, "");
+    }
+    if (!apiKey) apiKey = "local";
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);

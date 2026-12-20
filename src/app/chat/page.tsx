@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Markdown from "@/components/Markdown";
-import ModelPicker from "@/components/ModelPicker";
 import { toast } from "@/components/Toast";
 import {
   IconCheck,
@@ -71,8 +70,6 @@ function ChatInner() {
   const [drawer, setDrawer] = useState(false);
   const [toolsOn, setToolsOn] = useState(true);
   const [agent, setAgent] = useState<any>(null);
-  const [model, setModel] = useState("demo-fast");
-  const [provider, setProvider] = useState<string | undefined>("demo");
   const [loading, setLoading] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -81,14 +78,6 @@ function ChatInner() {
 
   /* -------- init -------- */
   useEffect(() => {
-    try {
-      const m = localStorage.getItem("a4m_model");
-      const p = localStorage.getItem("a4m_provider");
-      if (m) setModel(m);
-      if (p) setProvider(p);
-    } catch {
-      /* ignore */
-    }
     fetchConversations();
 
     const agentId = params.get("agent");
@@ -99,8 +88,6 @@ function ChatInner() {
         .then((j) => {
           if (j?.agent) {
             setAgent(j.agent);
-            setModel(j.agent.model);
-            setProvider(j.agent.provider);
             setNewChat();
           } else toast("Agent not found", "error");
         })
@@ -125,15 +112,6 @@ function ChatInner() {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, steps]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("a4m_model", model);
-      if (provider) localStorage.setItem("a4m_provider", provider);
-    } catch {
-      /* ignore */
-    }
-  }, [model, provider]);
 
   /* -------- actions -------- */
 
@@ -168,10 +146,6 @@ function ChatInner() {
           latencyMs: m.latencyMs,
         }))
       );
-      if (j.conversation?.model) {
-        setModel(j.conversation.model);
-        setProvider(j.conversation.provider);
-      }
       if (j.conversation?.agentId) {
         fetch(`/api/agents/${j.conversation.agentId}`)
           .then((r) => (r.ok ? r.json() : null))
@@ -193,11 +167,6 @@ function ChatInner() {
     if (activeId === id) setNewChat();
     fetchConversations();
     toast("Conversation deleted", "ok");
-  };
-
-  const pickModel = (m: string, p?: string) => {
-    setModel(m);
-    setProvider(p);
   };
 
   const send = useCallback(
@@ -229,9 +198,6 @@ function ChatInner() {
           body: JSON.stringify({
             conversationId: activeId,
             agentId: agent?.id,
-            model,
-            provider,
-            temperature: agent?.temperature,
             tools: toolsOn ? (agent?.tools?.length ? agent.tools : ALL_TOOLS) : [],
             messages: history.map((m) => ({
               id: m.id,
@@ -295,7 +261,7 @@ function ChatInner() {
         fetchConversations();
       }
     },
-    [input, streaming, messages, activeId, agent, model, provider, toolsOn, fetchConversations]
+    [input, streaming, messages, activeId, agent, toolsOn, fetchConversations]
   );
 
   const stop = () => abortRef.current?.abort();
@@ -397,10 +363,7 @@ function ChatInner() {
       </div>
       {!centered && (
         <div className="flex items-center justify-between mt-1.5 px-1">
-          <span className="text-[11px] muted">
-            {toolCount > 0 ? `🧰 ${toolCount} tools · ` : ""}
-            {model}
-          </span>
+          <span className="text-[11px] muted">{toolCount > 0 ? `🧰 ${toolCount} tools` : ""}</span>
           <span className="text-[11px] muted hidden sm:block">
             {streaming ? "generating…" : "Enter ↵ to send"}
           </span>
@@ -481,9 +444,8 @@ function ChatInner() {
           )}
 
           <div className="ml-auto flex items-center gap-2">
-            <ModelPicker value={model} provider={provider} onChange={pickModel} size="sm" />
-            <button className="btn btn-sm btn-icon md:hidden" onClick={setNewChat} aria-label="New chat">
-              <IconPlus size={16} />
+            <button className="btn btn-sm" onClick={setNewChat}>
+              <IconPlus size={15} /> New chat
             </button>
           </div>
         </div>
