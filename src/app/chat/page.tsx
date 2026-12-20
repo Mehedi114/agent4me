@@ -2,7 +2,6 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
 import Markdown from "@/components/Markdown";
 import ModelPicker from "@/components/ModelPicker";
 import { toast } from "@/components/Toast";
@@ -591,13 +590,7 @@ function EmptyState({ onPick }: { onPick: (t: string) => void }) {
       <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
         Chat with any model
       </h2>
-      <p className="muted text-sm mt-1.5 max-w-md leading-relaxed">
-        Streaming replies, live tools, your agents — all here. No key yet? The built-in{" "}
-        <strong className="text-fg">Demo</strong> model works instantly, or{" "}
-        <Link href="/arena" className="font-semibold" style={{ color: "var(--accent2)" }}>
-          battle two models in the Arena →
-        </Link>
-      </p>
+      <p className="muted text-sm mt-1.5">Demo model works instantly — no key needed.</p>
       <div className="flex flex-col gap-2 mt-6 w-full max-w-xl text-left">
         {SUGGESTIONS.map((s) => (
           <button

@@ -95,7 +95,7 @@ export default function SettingsPage() {
       <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2.5 mb-1">
         <IconSettings size={26} style={{ color: "var(--muted)" }} /> Settings
       </h1>
-      <p className="muted text-sm mb-6">Appearance, data and security for this dashboard.</p>
+      
 
       {/* appearance */}
       <section className="card p-5 mb-4">
@@ -119,12 +119,8 @@ export default function SettingsPage() {
       {/* storage */}
       <section className="card p-5 mb-4">
         <h2 className="font-bold mb-1">Data & storage</h2>
-        <p className="text-xs muted mb-4 leading-relaxed">
-          Everything lives in <code className="chip !px-1.5">.data/db.json</code> on the server —{" "}
-          {stats
-            ? `${stats.agents} agents · ${stats.conversations} conversations · ${stats.messages} messages · ${stats.runs} runs`
-            : "loading stats…"}
-          . Keys are encrypted with AES-256-GCM.
+        <p className="text-xs muted mb-4">
+          .data/db.json · {stats ? `${stats.agents} agents · ${stats.conversations} chats · ${stats.runs} runs` : "…"}
         </p>
         <div className="flex flex-wrap gap-2">
           <button className="btn" onClick={exportData} disabled={busy === "export"}>
@@ -152,10 +148,7 @@ export default function SettingsPage() {
       {/* security */}
       <section className="card p-5 mb-4">
         <h2 className="font-bold mb-1">Security</h2>
-        <p className="text-xs muted mb-3 leading-relaxed">
-          For a private deployment, set these environment variables (e.g. in{" "}
-          <code className="chip !px-1.5">.env.local</code> or your host&apos;s dashboard):
-        </p>
+        <p className="text-xs muted mb-3">Set in .env.local:</p>
         <div className="rounded-xl p-3.5 font-mono text-xs leading-relaxed overflow-x-auto" style={{ background: "var(--bg2)", border: "1px solid var(--border)" }}>
           <div>
             <span style={{ color: "var(--accent2)" }}>APP_SECRET</span>=long-random-string{" "}
@@ -166,11 +159,7 @@ export default function SettingsPage() {
             <span className="muted"># optional PIN gate for the whole dashboard</span>
           </div>
         </div>
-        <p className="text-xs muted mt-3 leading-relaxed">
-          📌 This is a personal tool — keep it on a private URL, and never commit{" "}
-          <code className="chip !px-1.5">.data/</code> or <code className="chip !px-1.5">.env.local</code>{" "}
-          to git (both are already in <code className="chip !px-1.5">.gitignore</code>).
-        </p>
+        <p className="text-xs muted mt-3">Both paths are git-ignored.</p>
       </section>
 
       {/* about */}
@@ -185,9 +174,7 @@ export default function SettingsPage() {
           </span>
           <div className="text-sm">
             <div className="font-bold">Agent4Me · v0.1</div>
-            <div className="muted text-xs mt-0.5">
-              Next.js 15 · Tailwind · multi-LLM proxy · built for desktop & mobile
-            </div>
+            <div className="muted text-xs mt-0.5">Next.js · multi-LLM · desktop & mobile</div>
           </div>
           <a
             href="https://github.com/Mehedi114/agent4me"

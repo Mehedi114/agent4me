@@ -50,7 +50,7 @@ export default function ActivityPage() {
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
             <IconActivity size={26} style={{ color: "var(--warn)" }} /> Activity
           </h1>
-          <p className="muted text-sm mt-1.5">Every chat and agent run — with the tools it used.</p>
+          <p className="muted text-sm mt-1.5">Latency, tokens & tool steps.</p>
         </div>
         <div className="flex gap-1.5">
           {(["all", "chat", "agent"] as const).map((f) => (

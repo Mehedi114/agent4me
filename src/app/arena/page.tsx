@@ -245,10 +245,7 @@ export default function ArenaPage() {
               <h1 className="text-2xl font-extrabold">
                 Model <span className="grad-text">Arena</span>
               </h1>
-              <p className="muted text-sm mt-2 max-w-md mx-auto">
-                Same prompt, two models, side by side — you pick the winner. Votes power the
-                Leaderboard.
-              </p>
+              <p className="muted text-sm mt-2">Same prompt · two models · you pick the winner.</p>
               <div className="flex flex-col gap-2 max-w-md mx-auto mt-6 text-left">
                 {IDEAS.map((t) => (
                   <button
@@ -311,7 +308,7 @@ export default function ArenaPage() {
             )}
           </div>
           <p className="text-[11px] muted text-center mt-1.5">
-            {running ? "Models are battling…" : "Both models answer the same prompt — vote for the winner"}
+            {running ? "battling…" : "you pick the winner"}
           </p>
         </div>
       </div>

@@ -46,13 +46,9 @@ export default function LeaderboardPage() {
             <IconTrophy size={26} style={{ color: "var(--warn)" }} /> Leaderboard
           </h1>
           <p className="muted text-sm mt-1.5">
-            Ranked by arena votes (win rate) — usage stats from chats & agent runs.
-            {totals.battles > 0 && (
-              <span className="muted">
-                {" "}
-                {totals.voted}/{totals.battles} battles voted · {totals.runs} runs
-              </span>
-            )}
+            {totals.battles > 0
+              ? `${totals.voted}/${totals.battles} voted · ${totals.runs} runs`
+              : "Ranked by Arena votes"}
           </p>
         </div>
         <Link href="/arena" className="btn btn-primary">
@@ -158,14 +154,6 @@ export default function LeaderboardPage() {
         </div>
       )}
 
-      <p className="text-xs muted mt-4 leading-relaxed">
-        💡 <strong>Rating</strong> = smoothed win rate from Arena battles scaled to ~1000 (models
-        without votes show “—” and sort by usage). Vote in the{" "}
-        <Link href="/arena" className="font-semibold" style={{ color: "var(--accent2)" }}>
-          Arena
-        </Link>{" "}
-        to move models up the board.
-      </p>
     </div>
   );
 }

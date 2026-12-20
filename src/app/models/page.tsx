@@ -82,9 +82,7 @@ export default function ModelsPage() {
             <IconKey size={26} style={{ color: "var(--accent2)" }} /> Models & API keys
           </h1>
           <p className="muted text-sm mt-1.5">
-            {rows
-              ? `${configuredCount} of ${rows.length} providers configured — keys are AES-256-GCM encrypted and never sent back to the browser.`
-              : "Loading provider catalog…"}
+            {rows ? `${configuredCount}/${rows.length} configured · keys encrypted` : "Loading…"}
           </p>
         </div>
       </div>
@@ -170,18 +168,6 @@ export default function ModelsPage() {
         ))}
       </div>
 
-      {/* security note */}
-      <div className="card p-4 mt-6 flex gap-3 items-start" style={{ background: "color-mix(in srgb, var(--accent2) 6%, var(--surface))" }}>
-        <span className="text-lg">🔐</span>
-        <p className="text-xs muted leading-relaxed">
-          <strong className="text-fg">Security:</strong> keys are encrypted at rest with AES-256-GCM
-          (server-side), stored in <code className="chip !px-1.5">.data/db.json</code> and only ever used
-          server-side when proxying model requests. Set <code className="chip !px-1.5">APP_SECRET</code>{" "}
-          in production to change the encryption passphrase, and deploy behind your own domain to keep the
-          dashboard private.
-        </p>
-      </div>
-
       {editing && (
         <KeyModal
           row={editing}
@@ -244,7 +230,7 @@ function KeyModal({
       open
       onClose={onClose}
       title={`${row.configured ? "Edit" : "Add"} ${row.label}`}
-      subtitle={needsKey ? "The key is encrypted before it touches disk." : "No API key required."}
+      subtitle={needsKey ? "Encrypted before it touches disk." : "No key required."}
     >
       <form onSubmit={save} className="flex flex-col gap-4">
         {needsKey && (
@@ -271,7 +257,7 @@ function KeyModal({
                   Current: <code className="chip !px-1.5">{row.hint}</code>
                 </>
               ) : (
-                "Never stored in your browser — only a masked hint is shown here."
+                "Only a masked hint is stored."
               )}
             </p>
             {row.keyUrl && (

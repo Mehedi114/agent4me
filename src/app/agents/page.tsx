@@ -62,7 +62,7 @@ export default function AgentsPage() {
             <IconBot size={26} style={{ color: "var(--accent)" }} /> Agents
           </h1>
           <p className="muted text-sm mt-1.5">
-            Persona + model + tools = a reusable agent. Launch one in chat with a single tap.
+            Persona + model + tools.
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}>
@@ -83,7 +83,7 @@ export default function AgentsPage() {
           <div className="text-4xl mb-3">🤖</div>
           <h2 className="font-bold text-lg">No agents yet</h2>
           <p className="muted text-sm mt-1 mb-4">
-            Create your first agent — give it a role, a model and a few tools.
+            Give it a role, a model and a few tools.
           </p>
           <button className="btn btn-primary" onClick={() => setEditing("new")}>
             <IconPlus size={16} /> Create agent

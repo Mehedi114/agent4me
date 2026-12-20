@@ -2,15 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  IconActivity,
-  IconBot,
-  IconChat,
-  IconKey,
-  IconModels,
-  IconPlus,
-  IconSpark,
-} from "@/components/icons";
+import { IconActivity, IconBot, IconChat, IconKey, IconModels, IconPlus } from "@/components/icons";
 import { fmt, greeting, timeAgo } from "@/lib/util";
 
 interface Stats {
@@ -55,9 +47,6 @@ export default function DashboardPage() {
           <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight">
             {greeting()}, <span className="grad-text">commander</span> 👋
           </h1>
-          <p className="muted text-sm md:text-base mt-1.5">
-            Your multi-LLM agentic cockpit — chat, agents and every API key in one place.
-          </p>
         </div>
         <Link href="/chat" className="btn btn-primary">
           <IconChat size={17} /> New chat
@@ -69,14 +58,14 @@ export default function DashboardPage() {
         <StatCard
           label="Providers"
           value={stats ? `${stats.providers}/${TOTAL_PROVIDERS}` : "…"}
-          sub={stats && stats.providers === 0 ? "add your first key" : "keys configured"}
+          sub={stats && stats.providers === 0 ? "none yet" : "configured"}
           accent="var(--accent2)"
           icon={<IconKey size={18} />}
         />
         <StatCard
           label="Agents"
           value={stats ? String(stats.agents) : "…"}
-          sub="ready to run"
+          sub="ready"
           accent="var(--accent)"
           icon={<IconBot size={18} />}
         />
@@ -96,18 +85,13 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* getting started */}
+      {/* quick actions */}
       {stats && stats.providers === 0 && (
-        <div className="card p-5 md:p-6 mb-6 border-dashed" style={{ borderColor: "color-mix(in srgb, var(--accent) 45%, transparent)" }}>
-          <div className="flex items-center gap-2 mb-3">
-            <IconSpark size={18} className="text-accent" />
-            <h2 className="font-bold">Get started in 60 seconds</h2>
-          </div>
-          <div className="grid md:grid-cols-3 gap-3">
-            <Step n={1} title="Add an API key" text="OpenAI, Anthropic, Gemini, Groq, DeepSeek & more — keys stay encrypted on the server." href="/models" cta="Add key" />
-            <Step n={2} title="Pick a model" text="Or start instantly with the built-in Demo model — zero setup required." href="/chat" cta="Open chat" />
-            <Step n={3} title="Create an agent" text="Give it a system prompt plus tools: clock, calculator and web fetch." href="/agents" cta="New agent" />
-          </div>
+        <div className="flex flex-wrap gap-2 mb-6">
+          <Link href="/models" className="btn btn-primary">🔑 Add API key</Link>
+          <Link href="/chat" className="btn">💬 Chat</Link>
+          <Link href="/agents" className="btn">🤖 New agent</Link>
+          <Link href="/arena" className="btn">⚔️ Arena</Link>
         </div>
       )}
 
@@ -285,38 +269,6 @@ function StatCard({
       </div>
       <div className="text-2xl md:text-3xl font-extrabold tracking-tight">{value}</div>
       <div className="text-xs muted mt-1 truncate">{sub}</div>
-    </div>
-  );
-}
-
-function Step({
-  n,
-  title,
-  text,
-  href,
-  cta,
-}: {
-  n: number;
-  title: string;
-  text: string;
-  href: string;
-  cta: string;
-}) {
-  return (
-    <div className="card p-4 flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <span
-          className="w-6 h-6 rounded-full grid place-items-center text-xs font-black text-white"
-          style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-        >
-          {n}
-        </span>
-        <span className="font-bold text-sm">{title}</span>
-      </div>
-      <p className="text-xs muted flex-1 leading-relaxed">{text}</p>
-      <Link href={href} className="btn btn-sm self-start">
-        {cta} →
-      </Link>
     </div>
   );
 }
