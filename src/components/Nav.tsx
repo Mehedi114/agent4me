@@ -7,7 +7,6 @@ import {
   IconActivity,
   IconBot,
   IconChat,
-  IconHome,
   IconModels,
   IconMoon,
   IconSettings,
@@ -17,7 +16,6 @@ import {
 } from "./icons";
 
 const DESKTOP_ITEMS = [
-  { href: "/", label: "Dashboard", icon: IconHome },
   { href: "/chat", label: "Chat", icon: IconChat },
   { href: "/arena", label: "Arena", icon: IconSwords },
   { href: "/leaderboard", label: "Leaderboard", icon: IconTrophy },
@@ -35,7 +33,6 @@ const TAB_ITEMS = [
 ];
 
 const TITLES: Record<string, string> = {
-  "/": "Dashboard",
   "/chat": "Chat",
   "/arena": "Arena",
   "/leaderboard": "Leaderboard",

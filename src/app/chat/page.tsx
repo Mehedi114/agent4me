@@ -15,7 +15,7 @@ import {
   IconTrash,
   IconX,
 } from "@/components/icons";
-import { readStream, timeAgo } from "@/lib/util";
+import { greeting, readStream, timeAgo } from "@/lib/util";
 
 /* ---------------------------------- types ---------------------------------- */
 
@@ -49,13 +49,6 @@ interface LiveStep {
 }
 
 const ALL_TOOLS = ["get_current_time", "calculate", "fetch_page"];
-
-const SUGGESTIONS = [
-  { icon: "🌍", text: "Explain how HTTPS works, in simple terms" },
-  { icon: "🕒", text: "What's the current date and time?" },
-  { icon: "🧮", text: "Calculate 15% tip on 2,400 + 18% tax" },
-  { icon: "🌐", text: "Fetch https://example.com and summarize it" },
-];
 
 const TOOL_EMOJI: Record<string, string> = {
   get_current_time: "🕒",
@@ -331,7 +324,90 @@ function ChatInner() {
 
   const toolCount = toolsOn ? (agent?.tools?.length ? agent.tools.length : ALL_TOOLS.length) : 0;
 
-  const suggestionsVisible = !streaming && messages.length === 0 && !loading;
+  const empty = messages.length === 0 && !loading;
+
+  /* shared composer — centered on empty home, docked at bottom in a conversation */
+  const renderComposer = (centered: boolean) => (
+    <>
+      {agent && (
+        <div className="flex items-center gap-2 mb-2 flex-wrap">
+          <span className="chip">
+            🎯 {agent.tools?.length ?? 0} tool{(agent.tools?.length ?? 0) === 1 ? "" : "s"}
+          </span>
+          <span className="chip">🌡 {agent.temperature}</span>
+          <button className="chip hover:text-fg" onClick={() => router.push("/agents")}>
+            edit agent →
+          </button>
+        </div>
+      )}
+      <div
+        className="flex items-end gap-1.5 border"
+        style={{
+          borderRadius: centered ? "1.75rem" : "1.6rem",
+          background: "var(--bg2)",
+          borderColor: "var(--border)",
+          padding: centered ? "0.7rem 0.85rem" : "0.35rem 0.75rem",
+          boxShadow: centered ? "var(--shadow)" : "none",
+        }}
+      >
+        <button
+          className={`btn btn-ghost btn-icon shrink-0 ${toolsOn ? "" : "opacity-40"}`}
+          onClick={() => setToolsOn((t) => !t)}
+          title={toolsOn ? "Tools on" : "Tools off"}
+          aria-pressed={toolsOn}
+        >
+          <span className="text-base leading-none">{toolsOn ? "🧰" : "🧰🚫"}</span>
+        </button>
+        <textarea
+          ref={taRef}
+          className="flex-1 bg-transparent border-none outline-none resize-none leading-6 placeholder:text-muted"
+          style={{
+            fontSize: centered ? "1rem" : "0.875rem",
+            padding: centered ? "0.4rem 0.25rem" : "0.5rem 0.25rem",
+            maxHeight: 190,
+          }}
+          placeholder={agent ? `Message ${agent.emoji} ${agent.name}…` : "Ask anything…"}
+          rows={1}
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            autoGrow(e.target);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+        {streaming ? (
+          <button className="btn btn-icon shrink-0" onClick={stop} aria-label="Stop" style={{ color: "var(--danger)" }}>
+            <IconStop size={17} />
+          </button>
+        ) : (
+          <button
+            className="btn btn-primary shrink-0 !rounded-full !px-3.5"
+            onClick={() => send()}
+            disabled={!input.trim()}
+            aria-label="Send"
+          >
+            <IconSend size={16} />
+          </button>
+        )}
+      </div>
+      {!centered && (
+        <div className="flex items-center justify-between mt-1.5 px-1">
+          <span className="text-[11px] muted">
+            {toolCount > 0 ? `🧰 ${toolCount} tools · ` : ""}
+            {model}
+          </span>
+          <span className="text-[11px] muted hidden sm:block">
+            {streaming ? "generating…" : "Enter ↵ to send"}
+          </span>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="chat-height flex animate-fadeUp">
@@ -412,109 +488,61 @@ function ChatInner() {
           </div>
         </div>
 
-        {/* messages */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto scroll-thin px-3 md:px-6">
-          <div className="max-w-3xl mx-auto py-5 flex flex-col gap-5">
-            {loading && (
-              <div className="flex flex-col gap-3">
-                <div className="skeleton h-16 w-2/3" />
-                <div className="skeleton h-24 w-3/4 ml-auto" />
-                <div className="skeleton h-16 w-1/2" />
-              </div>
-            )}
-
-            {suggestionsVisible && !loading && <EmptyState onPick={(t) => send(t)} />}
-
-            {messages.map((m) => (
-              <MessageBubble key={m.id} m={m} agent={agent} streaming={streaming} />
-            ))}
-
-            {/* live tool steps */}
-            {steps.length > 0 && (
-              <div className="flex flex-col gap-1.5 pl-1">
-                {steps.map((s, i) => (
-                  <ToolStep key={`${s.name}-${i}`} step={s} live={streaming} />
-                ))}
-              </div>
-            )}
-
-            {streaming && messages[messages.length - 1]?.content === "" && steps.length === 0 && (
-              <TypingIndicator />
-            )}
-          </div>
-        </div>
-
-        {/* composer */}
-        <div className="shrink-0 border-t border-line px-3 md:px-6 pt-2.5 pb-3" style={{ background: "var(--bg)" }}>
-          <div className="max-w-3xl mx-auto">
-            {agent && (
-              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <span className="chip">
-                  🎯 {agent.tools?.length ?? 0} tool{(agent.tools?.length ?? 0) === 1 ? "" : "s"}
-                </span>
-                <span className="chip">🌡 {agent.temperature}</span>
-                <button className="chip hover:text-fg" onClick={() => router.push("/agents")}>
-                  edit agent →
-                </button>
-              </div>
-            )}
-            <div
-              className="flex items-end gap-1.5 px-3 py-1.5 border"
-              style={{ borderRadius: "1.6rem", background: "var(--bg2)", borderColor: "var(--border)" }}
+        {empty ? (
+          /* ---------------- ChatGPT-style centered home ---------------- */
+          <div className="flex-1 flex flex-col items-center justify-center px-4 pb-8">
+            <span
+              className="inline-grid place-items-center w-12 h-12 rounded-2xl font-black text-white text-lg mb-5"
+              style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
             >
-              <button
-                className={`btn btn-ghost btn-icon shrink-0 ${toolsOn ? "" : "opacity-40"}`}
-                onClick={() => setToolsOn((t) => !t)}
-                title={toolsOn ? "Tools enabled — click to disable" : "Tools disabled — click to enable"}
-                aria-pressed={toolsOn}
-              >
-                <span className="text-base leading-none">{toolsOn ? "🧰" : "🧰🚫"}</span>
-              </button>
-              <textarea
-                ref={taRef}
-                className="flex-1 bg-transparent border-none outline-none resize-none text-sm leading-6 py-2 px-1 max-h-[190px] placeholder:text-muted"
-                placeholder={
-                  agent ? `Message ${agent.emoji} ${agent.name}…` : "Ask anything — Enter to send, Shift+Enter for newline…"
-                }
-                rows={1}
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  autoGrow(e.target);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
-              />
-              {streaming ? (
-                <button className="btn btn-icon shrink-0" onClick={stop} aria-label="Stop" style={{ color: "var(--danger)" }}>
-                  <IconStop size={17} />
-                </button>
-              ) : (
-                <button
-                  className="btn btn-primary shrink-0 !rounded-full !px-3.5"
-                  onClick={() => send()}
-                  disabled={!input.trim()}
-                  aria-label="Send"
-                >
-                  <IconSend size={16} />
-                </button>
-              )}
-            </div>
-            <div className="flex items-center justify-between mt-1.5 px-1">
-              <span className="text-[11px] muted">
-                {toolCount > 0 ? `🧰 ${toolCount} tools · ` : ""}
-                {model}
-              </span>
-              <span className="text-[11px] muted hidden sm:block">
-                {streaming ? "generating…" : "Enter ↵ to send"}
-              </span>
-            </div>
+              A4
+            </span>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-center mb-6">
+              {greeting()}, commander 👋
+            </h1>
+            <div className="w-full max-w-2xl">{renderComposer(true)}</div>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* messages */}
+            <div ref={scrollRef} className="flex-1 overflow-y-auto scroll-thin px-3 md:px-6">
+              <div className="max-w-3xl mx-auto py-5 flex flex-col gap-5">
+                {loading && (
+                  <div className="flex flex-col gap-3">
+                    <div className="skeleton h-16 w-2/3" />
+                    <div className="skeleton h-24 w-3/4 ml-auto" />
+                    <div className="skeleton h-16 w-1/2" />
+                  </div>
+                )}
+
+                {messages.map((m) => (
+                  <MessageBubble key={m.id} m={m} agent={agent} streaming={streaming} />
+                ))}
+
+                {/* live tool steps */}
+                {steps.length > 0 && (
+                  <div className="flex flex-col gap-1.5 pl-1">
+                    {steps.map((s, i) => (
+                      <ToolStep key={`${s.name}-${i}`} step={s} live={streaming} />
+                    ))}
+                  </div>
+                )}
+
+                {streaming && messages[messages.length - 1]?.content === "" && steps.length === 0 && (
+                  <TypingIndicator />
+                )}
+              </div>
+            </div>
+
+            {/* composer (bottom) */}
+            <div
+              className="shrink-0 border-t border-line px-3 md:px-6 pt-2.5 pb-3"
+              style={{ background: "var(--bg)" }}
+            >
+              <div className="max-w-3xl mx-auto">{renderComposer(false)}</div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -574,36 +602,6 @@ function ConvList({
           </span>
         </button>
       ))}
-    </div>
-  );
-}
-
-function EmptyState({ onPick }: { onPick: (t: string) => void }) {
-  return (
-    <div className="flex flex-col items-center justify-center text-center pt-6 md:pt-14 animate-fadeUp">
-      <div
-        className="w-12 h-12 rounded-xl grid place-items-center text-xl mb-4 font-black text-white"
-        style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-      >
-        A4
-      </div>
-      <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
-        Chat with any model
-      </h2>
-      <p className="muted text-sm mt-1.5">Demo model works instantly — no key needed.</p>
-      <div className="flex flex-col gap-2 mt-6 w-full max-w-xl text-left">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s.text}
-            onClick={() => onPick(s.text)}
-            className="card card-hover px-4 py-3 text-sm font-medium flex items-center gap-3"
-          >
-            <span className="text-base leading-none">{s.icon}</span>
-            <span className="flex-1 truncate">{s.text}</span>
-            <span className="muted shrink-0">→</span>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
