@@ -173,3 +173,19 @@ export const IconKey = (p: P) => (
     <path d="m11.5 11 8-8M17 4.5l2.5 2.5M14.5 7l2.5 2.5" />
   </S>
 );
+
+export const IconTrophy = (p: P) => (
+  <S {...p}>
+    <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+    <path d="M7 6H4.5a0 0 0 0 0 0 0c0 2 1 3.5 3 4M17 6h2.5c0 2-1 3.5-3 4" />
+    <path d="M12 14v3M8.5 20h7M10 17h4v3h-4z" />
+  </S>
+);
+
+export const IconSwords = (p: P) => (
+  <S {...p}>
+    <path d="M4 4h4l10 10-4 4L4 8V4Z" />
+    <path d="M20 4h-4L6 14l4 4L20 8V4Z" />
+    <path d="M14 18l2 2M10 18l-2 2" />
+  </S>
+);

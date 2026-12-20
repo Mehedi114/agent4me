@@ -84,12 +84,28 @@ export interface Run {
   createdAt: string;
 }
 
+/** LMArena-style side-by-side model battle. */
+export interface Battle {
+  id: string;
+  prompt: string;
+  modelA: string;
+  providerA?: string;
+  modelB: string;
+  providerB?: string;
+  responseA: string;
+  responseB: string;
+  winner?: "a" | "b" | "tie" | "both_bad";
+  createdAt: string;
+  votedAt?: string;
+}
+
 export interface DB {
   providers: ProviderKeyRecord[];
   agents: Agent[];
   conversations: Conversation[];
   messages: Message[];
   runs: Run[];
+  battles: Battle[];
 }
 
 export type StreamEvent =

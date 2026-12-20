@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import type {
   Agent,
+  Battle,
   Conversation,
   DB,
   Message,
@@ -21,6 +22,7 @@ const EMPTY: DB = {
   conversations: [],
   messages: [],
   runs: [],
+  battles: [],
 };
 
 /** In-memory cache so concurrent requests don't race on the file (dev server). */
@@ -237,6 +239,33 @@ export function saveRun(run: Run): Run {
     }
   });
   return run;
+}
+
+/* ---------------- arena battles ---------------- */
+
+export function listBattles(limit = 100): Battle[] {
+  return [...read().battles]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
+}
+
+export function getBattle(id: string): Battle | undefined {
+  return read().battles.find((b) => b.id === id);
+}
+
+export function saveBattle(battle: Battle): Battle {
+  mutate((db) => {
+    db.battles ??= [];
+    const i = db.battles.findIndex((b) => b.id === battle.id);
+    if (i >= 0) db.battles[i] = battle;
+    else db.battles.push(battle);
+    if (db.battles.length > 500) {
+      db.battles = [...db.battles]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 500);
+    }
+  });
+  return battle;
 }
 
 /* ---------------- stats / maintenance ---------------- */

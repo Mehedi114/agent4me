@@ -55,6 +55,8 @@ export async function POST(req: Request) {
         const body = await req.json();
         const clientMsgs: ClientMsg[] = Array.isArray(body.messages) ? body.messages : [];
         if (!clientMsgs.length) throw new Error("No messages provided");
+        // Arena battles stream without touching conversations/messages/runs.
+        const persist = body.persist !== false;
 
         const agent = body.agentId ? getAgent(String(body.agentId)) : undefined;
         if (body.agentId && !agent) throw new Error("Agent not found");
@@ -86,38 +88,40 @@ export async function POST(req: Request) {
 
         // --- conversation + persist incoming messages ---
         const now = new Date().toISOString();
-        let conv = body.conversationId ? getConversation(String(body.conversationId)) : undefined;
-        if (!conv) {
-          const firstUser = [...clientMsgs].reverse().find((m) => m.role === "user");
-          conversationId = uid();
-          conv = {
-            id: conversationId,
-            title: (firstUser?.content ?? "New chat").replace(/\s+/g, " ").slice(0, 60) || "New chat",
-            model: modelName,
-            provider: prov.id,
-            agentId: agent?.id,
-            messageCount: 0,
-            createdAt: now,
-            updatedAt: now,
-          };
-          saveConversation(conv);
-        } else {
-          conversationId = conv.id;
-        }
+        if (persist) {
+          let conv = body.conversationId ? getConversation(String(body.conversationId)) : undefined;
+          if (!conv) {
+            const firstUser = [...clientMsgs].reverse().find((m) => m.role === "user");
+            conversationId = uid();
+            conv = {
+              id: conversationId,
+              title: (firstUser?.content ?? "New chat").replace(/\s+/g, " ").slice(0, 60) || "New chat",
+              model: modelName,
+              provider: prov.id,
+              agentId: agent?.id,
+              messageCount: 0,
+              createdAt: now,
+              updatedAt: now,
+            };
+            saveConversation(conv);
+          } else {
+            conversationId = conv.id;
+          }
 
-        const toStore: Message[] = clientMsgs
-          .filter((m) => m.role === "user" || m.role === "assistant" || m.role === "tool")
-          .map((m) => ({
-            id: m.id ?? uid(),
-            conversationId,
-            role: m.role,
-            content: m.content ?? "",
-            model: m.model,
-            toolCalls: m.toolCalls,
-            toolCallId: m.toolCallId,
-            createdAt: m.createdAt ?? now,
-          }));
-        saveMessages(toStore);
+          const toStore: Message[] = clientMsgs
+            .filter((m) => m.role === "user" || m.role === "assistant" || m.role === "tool")
+            .map((m) => ({
+              id: m.id ?? uid(),
+              conversationId,
+              role: m.role,
+              content: m.content ?? "",
+              model: m.model,
+              toolCalls: m.toolCalls,
+              toolCallId: m.toolCallId,
+              createdAt: m.createdAt ?? now,
+            }));
+          saveMessages(toStore);
+        }
 
         send({ type: "meta", conversationId, runId });
 
@@ -189,17 +193,18 @@ export async function POST(req: Request) {
               function: { name: tc.name, arguments: tc.args },
             })),
           });
-          saveMessages([
-            {
-              id: assistantMsgId,
-              conversationId,
-              role: "assistant",
-              content: roundText,
-              model: modelName,
-              createdAt: new Date().toISOString(),
-              toolCalls: pending,
-            },
-          ]);
+          if (persist)
+            saveMessages([
+              {
+                id: assistantMsgId,
+                conversationId,
+                role: "assistant",
+                content: roundText,
+                model: modelName,
+                createdAt: new Date().toISOString(),
+                toolCalls: pending,
+              },
+            ]);
 
           for (const call of pending) {
             send({ type: "tool", name: call.name, status: "start", input: call.args });
@@ -214,49 +219,52 @@ export async function POST(req: Request) {
             steps.push({ tool: call.name, status: st, input: call.args?.slice(0, 200), result: result.slice(0, 500) });
             send({ type: "tool", name: call.name, status: st, result: result.slice(0, 500) });
             work.push({ role: "tool", content: result, tool_call_id: call.id });
-            saveMessages([
-              {
-                id: uid(),
-                conversationId,
-                role: "tool",
-                content: result,
-                toolCallId: call.id,
-                createdAt: new Date().toISOString(),
-              },
-            ]);
+            if (persist)
+              saveMessages([
+                {
+                  id: uid(),
+                  conversationId,
+                  role: "tool",
+                  content: result,
+                  toolCallId: call.id,
+                  createdAt: new Date().toISOString(),
+                },
+              ]);
           }
         }
 
         // --- persist final assistant message ---
         const latencyMs = Date.now() - startedAt;
-        saveMessages([
-          {
-            id: uid(),
+        if (persist) {
+          saveMessages([
+            {
+              id: uid(),
+              conversationId,
+              role: "assistant",
+              content: finalText,
+              model: modelName,
+              tokens: tokens || undefined,
+              latencyMs,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+          touchConversation(conversationId, { model: modelName, provider: prov.id });
+
+          saveRun({
+            id: runId,
+            kind,
+            agentId: agent?.id,
+            agentName,
             conversationId,
-            role: "assistant",
-            content: finalText,
             model: modelName,
+            provider: prov.id,
+            status: "ok",
+            steps,
             tokens: tokens || undefined,
             latencyMs,
             createdAt: new Date().toISOString(),
-          },
-        ]);
-        touchConversation(conversationId, { model: modelName, provider: prov.id });
-
-        saveRun({
-          id: runId,
-          kind,
-          agentId: agent?.id,
-          agentName,
-          conversationId,
-          model: modelName,
-          provider: prov.id,
-          status: "ok",
-          steps,
-          tokens: tokens || undefined,
-          latencyMs,
-          createdAt: new Date().toISOString(),
-        });
+          });
+        }
 
         send({ type: "done", tokens: tokens || undefined, latencyMs, model: modelName, provider: prov.id });
       } catch (e: any) {

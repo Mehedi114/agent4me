@@ -178,9 +178,14 @@ export default function DashboardPage() {
         {/* right column */}
         <div className="lg:col-span-2 flex flex-col gap-4">
           <section className="card p-5">
-            <h2 className="font-bold mb-4 flex items-center gap-2">
-              <IconModels size={17} /> Model usage
-            </h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-bold flex items-center gap-2">
+                <IconModels size={17} /> Model usage
+              </h2>
+              <Link href="/leaderboard" className="text-xs font-semibold" style={{ color: "var(--accent2)" }}>
+                Leaderboard →
+              </Link>
+            </div>
             {!stats || stats.topModels.length === 0 ? (
               <p className="muted text-sm">No runs yet — usage will appear here.</p>
             ) : (

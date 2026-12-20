@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import Markdown from "@/components/Markdown";
 import ModelPicker from "@/components/ModelPicker";
 import { toast } from "@/components/Toast";
@@ -334,7 +335,7 @@ function ChatInner() {
   const suggestionsVisible = !streaming && messages.length === 0 && !loading;
 
   return (
-    <div className="flex h-[calc(100dvh-120px)] pb-[env(safe-area-inset-bottom)] md:h-screen md:pb-0 animate-fadeUp">
+    <div className="chat-height flex animate-fadeUp">
       {/* ============ desktop conversations panel ============ */}
       <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-line bg-bg2/40">
         <div className="p-3 flex items-center justify-between gap-2 border-b border-line">
@@ -458,7 +459,10 @@ function ChatInner() {
                 </button>
               </div>
             )}
-            <div className="card flex items-end gap-2 p-2" style={{ background: "var(--bg2)" }}>
+            <div
+              className="flex items-end gap-1.5 px-3 py-1.5 border"
+              style={{ borderRadius: "1.6rem", background: "var(--bg2)", borderColor: "var(--border)" }}
+            >
               <button
                 className={`btn btn-ghost btn-icon shrink-0 ${toolsOn ? "" : "opacity-40"}`}
                 onClick={() => setToolsOn((t) => !t)}
@@ -492,18 +496,18 @@ function ChatInner() {
                 </button>
               ) : (
                 <button
-                  className="btn btn-primary btn-icon shrink-0 disabled:opacity-40"
+                  className="btn btn-primary shrink-0 !rounded-full !px-3.5"
                   onClick={() => send()}
                   disabled={!input.trim()}
                   aria-label="Send"
                 >
-                  <IconSend size={17} />
+                  <IconSend size={16} />
                 </button>
               )}
             </div>
             <div className="flex items-center justify-between mt-1.5 px-1">
               <span className="text-[11px] muted">
-                {toolCount > 0 ? `🧰 ${toolCount} tools active · ` : ""}
+                {toolCount > 0 ? `🧰 ${toolCount} tools · ` : ""}
                 {model}
               </span>
               <span className="text-[11px] muted hidden sm:block">
@@ -579,27 +583,31 @@ function EmptyState({ onPick }: { onPick: (t: string) => void }) {
   return (
     <div className="flex flex-col items-center justify-center text-center pt-6 md:pt-14 animate-fadeUp">
       <div
-        className="w-16 h-16 rounded-2xl grid place-items-center text-3xl mb-4 shadow-glow"
+        className="w-12 h-12 rounded-xl grid place-items-center text-xl mb-4 font-black text-white"
         style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
       >
-        ⚡
+        A4
       </div>
-      <h2 className="text-xl md:text-2xl font-extrabold">
-        What should we <span className="grad-text">build</span> today?
+      <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
+        Chat with any model
       </h2>
-      <p className="muted text-sm mt-1.5 max-w-md">
-        Chat with any model, use live tools, or launch an agent from the Agents page. No key? The
-        built-in <strong className="text-fg">Demo</strong> model works instantly.
+      <p className="muted text-sm mt-1.5 max-w-md leading-relaxed">
+        Streaming replies, live tools, your agents — all here. No key yet? The built-in{" "}
+        <strong className="text-fg">Demo</strong> model works instantly, or{" "}
+        <Link href="/arena" className="font-semibold" style={{ color: "var(--accent2)" }}>
+          battle two models in the Arena →
+        </Link>
       </p>
-      <div className="grid sm:grid-cols-2 gap-2.5 mt-6 w-full max-w-xl">
+      <div className="flex flex-col gap-2 mt-6 w-full max-w-xl text-left">
         {SUGGESTIONS.map((s) => (
           <button
             key={s.text}
             onClick={() => onPick(s.text)}
-            className="card card-hover p-3.5 text-left text-sm font-medium flex items-start gap-2.5"
+            className="card card-hover px-4 py-3 text-sm font-medium flex items-center gap-3"
           >
-            <span className="text-lg leading-none mt-0.5">{s.icon}</span>
-            <span>{s.text}</span>
+            <span className="text-base leading-none">{s.icon}</span>
+            <span className="flex-1 truncate">{s.text}</span>
+            <span className="muted shrink-0">→</span>
           </button>
         ))}
       </div>
@@ -635,19 +643,20 @@ function MessageBubble({ m, agent, streaming }: { m: UIMessage; agent: any; stre
   };
 
   return (
-    <div className="flex gap-3 animate-fadeUp">
-      <span
-        className="w-8 h-8 rounded-full grid place-items-center text-sm shrink-0 mt-0.5 font-black text-white"
-        style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-      >
-        {agent ? <span className="text-base">{agent.emoji}</span> : "A4"}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-bold">{agent ? agent.name : "Agent4Me"}</span>
-          {m.model && <span className="chip !text-[10px] !py-0">{m.model}</span>}
-          {m.latencyMs ? <span className="text-[10px] muted">{m.latencyMs}ms</span> : null}
-        </div>
+    <div className="animate-fadeUp">
+      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+        <span
+          className="w-4 h-4 rounded-full shrink-0"
+          style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
+        />
+        <span className="text-[13px] font-bold">{m.model || (agent ? agent.name : "Agent4Me")}</span>
+        {agent && (
+          <span className="chip !text-[10px] !py-0">
+            {agent.emoji} {agent.name}
+          </span>
+        )}
+        {m.latencyMs ? <span className="text-[10px] muted">{m.latencyMs}ms</span> : null}
+      </div>
 
         {m.error ? (
           <div
@@ -674,7 +683,6 @@ function MessageBubble({ m, agent, streaming }: { m: UIMessage; agent: any; stre
         ) : (
           <TypingIndicator inline />
         )}
-      </div>
     </div>
   );
 }
