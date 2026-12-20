@@ -1,0 +1,308 @@
+import { NextResponse } from "next/server";
+import { resolveProvider } from "@/lib/providers";
+import { decrypt } from "@/lib/crypto";
+import {
+  getAgent,
+  getConversation,
+  listProviders,
+  saveConversation,
+  saveMessages,
+  saveRun,
+  touchConversation,
+  uid,
+} from "@/lib/store";
+import { toolsByName, executeTool } from "@/lib/tools";
+import { streamLLM, type ChatMsg } from "@/lib/llm";
+import type { Message, RunStep, StreamEvent, ToolCallRec } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+interface ClientMsg {
+  id?: string;
+  role: "user" | "assistant" | "system" | "tool";
+  content: string;
+  createdAt?: string;
+  toolCalls?: ToolCallRec[];
+  toolCallId?: string;
+  model?: string;
+}
+
+export async function POST(req: Request) {
+  const enc = new TextEncoder();
+  const runId = uid();
+  const startedAt = Date.now();
+  const steps: RunStep[] = [];
+  let tokens = 0;
+  let conversationId = "";
+  let modelName = "";
+  let providerId = "";
+  let kind: "chat" | "agent" = "chat";
+  let agentName: string | undefined;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (ev: StreamEvent) => {
+        try {
+          controller.enqueue(enc.encode(JSON.stringify(ev) + "\n"));
+        } catch {
+          /* client gone */
+        }
+      };
+      let status: "ok" | "error" = "ok";
+
+      try {
+        const body = await req.json();
+        const clientMsgs: ClientMsg[] = Array.isArray(body.messages) ? body.messages : [];
+        if (!clientMsgs.length) throw new Error("No messages provided");
+
+        const agent = body.agentId ? getAgent(String(body.agentId)) : undefined;
+        if (body.agentId && !agent) throw new Error("Agent not found");
+
+        modelName = String(body.model || agent?.model || "").trim();
+        if (!modelName) throw new Error("No model selected");
+        const prov = resolveProvider(modelName, body.provider || agent?.provider);
+        providerId = prov.id;
+        kind = agent ? "agent" : "chat";
+        agentName = agent?.name;
+
+        // --- API key ---
+        let apiKey = "";
+        let baseUrl: string | undefined;
+        if (prov.id === "demo") {
+          apiKey = "";
+        } else if (prov.keyless) {
+          apiKey = "local";
+        } else {
+          const rec = listProviders().find((p) => p.provider === prov.id && p.enabled);
+          if (!rec) {
+            throw new Error(
+              `No API key configured for ${prov.label}. Open the Models page and add one (or switch to the Demo model).`
+            );
+          }
+          apiKey = decrypt(rec.apiKeyEnc);
+          baseUrl = rec.baseUrl || undefined;
+        }
+
+        // --- conversation + persist incoming messages ---
+        const now = new Date().toISOString();
+        let conv = body.conversationId ? getConversation(String(body.conversationId)) : undefined;
+        if (!conv) {
+          const firstUser = [...clientMsgs].reverse().find((m) => m.role === "user");
+          conversationId = uid();
+          conv = {
+            id: conversationId,
+            title: (firstUser?.content ?? "New chat").replace(/\s+/g, " ").slice(0, 60) || "New chat",
+            model: modelName,
+            provider: prov.id,
+            agentId: agent?.id,
+            messageCount: 0,
+            createdAt: now,
+            updatedAt: now,
+          };
+          saveConversation(conv);
+        } else {
+          conversationId = conv.id;
+        }
+
+        const toStore: Message[] = clientMsgs
+          .filter((m) => m.role === "user" || m.role === "assistant" || m.role === "tool")
+          .map((m) => ({
+            id: m.id ?? uid(),
+            conversationId,
+            role: m.role,
+            content: m.content ?? "",
+            model: m.model,
+            toolCalls: m.toolCalls,
+            toolCallId: m.toolCallId,
+            createdAt: m.createdAt ?? now,
+          }));
+        saveMessages(toStore);
+
+        send({ type: "meta", conversationId, runId });
+
+        // --- working message array for the model ---
+        const system = agent?.system;
+        const work: ChatMsg[] = [
+          ...(system ? [{ role: "system" as const, content: system }] : []),
+          ...clientMsgs.map(
+            (m): ChatMsg => ({
+              role: m.role,
+              content: m.content ?? "",
+              tool_calls: m.toolCalls?.map((tc) => ({
+                id: tc.id,
+                type: "function" as const,
+                function: { name: tc.name, arguments: tc.args },
+              })),
+              tool_call_id: m.toolCallId,
+            })
+          ),
+        ];
+
+        const toolNames: string[] =
+          Array.isArray(body.tools) && body.tools.length
+            ? body.tools.map(String)
+            : agent?.tools ?? [];
+        const defs = toolsByName(toolNames);
+
+        // --- agent loop (max 6 tool rounds) ---
+        let finalText = "";
+        for (let round = 0; round < 6; round++) {
+          let roundText = "";
+          let pending: ToolCallRec[] = [];
+
+          const iterator = streamLLM({
+            provider: prov,
+            apiKey,
+            baseUrl,
+            model: modelName,
+            messages: work,
+            tools: defs.length ? defs : undefined,
+            temperature:
+              body.temperature !== undefined ? Number(body.temperature) : agent?.temperature ?? 0.7,
+            maxTokens: agent?.maxTokens,
+            signal: req.signal,
+          });
+
+          for await (const ev of iterator) {
+            if (ev.kind === "delta") {
+              roundText += ev.text;
+              finalText += ev.text;
+              send({ type: "delta", text: ev.text });
+            } else if (ev.kind === "usage") {
+              tokens = ev.tokens;
+            } else if (ev.kind === "tool_calls") {
+              pending = ev.calls;
+            }
+          }
+
+          if (!pending.length) break;
+
+          // record the assistant turn that requested tools
+          const assistantMsgId = uid();
+          work.push({
+            role: "assistant",
+            content: roundText,
+            tool_calls: pending.map((tc) => ({
+              id: tc.id,
+              type: "function",
+              function: { name: tc.name, arguments: tc.args },
+            })),
+          });
+          saveMessages([
+            {
+              id: assistantMsgId,
+              conversationId,
+              role: "assistant",
+              content: roundText,
+              model: modelName,
+              createdAt: new Date().toISOString(),
+              toolCalls: pending,
+            },
+          ]);
+
+          for (const call of pending) {
+            send({ type: "tool", name: call.name, status: "start", input: call.args });
+            let result: string;
+            let st: RunStep["status"] = "done";
+            try {
+              result = await executeTool(call.name, call.args);
+            } catch (e: any) {
+              result = `error: ${e?.message ?? e}`;
+              st = "error";
+            }
+            steps.push({ tool: call.name, status: st, input: call.args?.slice(0, 200), result: result.slice(0, 500) });
+            send({ type: "tool", name: call.name, status: st, result: result.slice(0, 500) });
+            work.push({ role: "tool", content: result, tool_call_id: call.id });
+            saveMessages([
+              {
+                id: uid(),
+                conversationId,
+                role: "tool",
+                content: result,
+                toolCallId: call.id,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+          }
+        }
+
+        // --- persist final assistant message ---
+        const latencyMs = Date.now() - startedAt;
+        saveMessages([
+          {
+            id: uid(),
+            conversationId,
+            role: "assistant",
+            content: finalText,
+            model: modelName,
+            tokens: tokens || undefined,
+            latencyMs,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        touchConversation(conversationId, { model: modelName, provider: prov.id });
+
+        saveRun({
+          id: runId,
+          kind,
+          agentId: agent?.id,
+          agentName,
+          conversationId,
+          model: modelName,
+          provider: prov.id,
+          status: "ok",
+          steps,
+          tokens: tokens || undefined,
+          latencyMs,
+          createdAt: new Date().toISOString(),
+        });
+
+        send({ type: "done", tokens: tokens || undefined, latencyMs, model: modelName, provider: prov.id });
+      } catch (e: any) {
+        status = "error";
+        const message = e?.name === "AbortError" ? "Generation stopped." : e?.message ?? "Something went wrong";
+        if (message !== "Generation stopped.") {
+          send({ type: "error", message });
+          try {
+            if (conversationId) {
+              saveRun({
+                id: runId,
+                kind,
+                agentName,
+                conversationId,
+                model: modelName || "unknown",
+                provider: providerId || "unknown",
+                status: "error",
+                steps,
+                latencyMs: Date.now() - startedAt,
+                createdAt: new Date().toISOString(),
+              });
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      }
+      void status;
+    },
+    cancel() {
+      /* client disconnected */
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no",
+    },
+  });
+}
