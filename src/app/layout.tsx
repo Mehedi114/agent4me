@@ -5,10 +5,14 @@ import ToastHost from "@/components/Toast";
 
 export const metadata: Metadata = {
   title: "Agent4Me — Agentic Dashboard",
-  description:
-    "Multi-LLM agentic dashboard: chat with GPT, Claude, Gemini & more, battle models in the Arena, build agents with tools, manage all your API keys in one place.",
+  description: "Chat with AI models through one clean dashboard.",
   applicationName: "Agent4Me",
+  manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Agent4Me" },
+  icons: {
+    icon: "/icon-512.png",
+    apple: "/icon-512.png",
+  },
 };
 
 export const viewport: Viewport = {
