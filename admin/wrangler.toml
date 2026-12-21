@@ -1,0 +1,15 @@
+name = "agent4me-admin"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Create with:  npx wrangler kv namespace create agent4me-admin
+# then paste the id below:
+# [[kv_namespaces]]
+# binding = "KEYS"
+# id = "YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# For real deployments prefer:  npx wrangler secret put ADMIN_PASSWORD
+#                              npx wrangler secret put ADMIN_API_KEY
+ADMIN_PASSWORD = "change-me"
+ADMIN_API_KEY = "change-me-admin-key"

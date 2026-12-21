@@ -1,0 +1,10 @@
+{
+  "name": "agent4me-admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node local.mjs",
+    "deploy": "wrangler deploy"
+  }
+}
