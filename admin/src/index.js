@@ -186,9 +186,9 @@ function renderMain(){
     <h2>Connection · '+saved+'/'+STATE.providers.length+' keys saved</h2>\
     <div class="code">In your chat client repo, set <b>.env.local</b>:\\n\\n\
 ADMIN_API_URL=<b>'+STATE.url+'</b>\\n\
-ADMIN_API_KEY=<b>(same as this panel\'s ADMIN_API_KEY)</b>\\n\
+ADMIN_API_KEY=<b>(same as ADMIN_API_KEY in this panel)</b>\\n\
 DEFAULT_MODEL=gpt-4o\\n\\n\
-Then this panel\'s keys are used automatically (5-min cache).</div>\
+Then keys saved here are used automatically (5-min cache).</div>\
   </div>'));
 
   var grid = el('<div class="card"><h2>Providers</h2><div class="grid" id="grid"></div></div>');
