@@ -3,6 +3,7 @@ import { PROVIDERS, PROVIDER_MAP } from "@/lib/providers";
 import { decrypt, encrypt, maskKey } from "@/lib/crypto";
 import { deleteProvider, listProviders, saveProvider, uid } from "@/lib/store";
 import { adminKeys, entryFrom } from "@/lib/adminKeys";
+import { anyEnvKey, envEntry } from "@/lib/envKeys";
 import type { ProviderKeyRecord } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -26,12 +27,15 @@ function publicView(p: ProviderKeyRecord) {
 export async function GET() {
   const records = listProviders();
   const admin = await adminKeys();
+  const envKeys = anyEnvKey(PROVIDERS.map((d) => d.id));
   return NextResponse.json({
-    keySource: records.length ? "local" : admin ? "admin" : null,
+    keySource: records.length ? "local" : admin ? "admin" : envKeys ? "env" : null,
     providers: PROVIDERS.map((def) => {
       const rec = records.find((r) => r.provider === def.id);
       const fromAdmin = entryFrom(admin, def.id);
       const adminHas = Boolean(fromAdmin?.key);
+      const fromEnv = envEntry(def.id);
+      const envHas = Boolean(fromEnv?.key);
       return {
         id: def.id,
         label: def.label,
@@ -42,11 +46,11 @@ export async function GET() {
         keyless: def.keyless ?? false,
         keyFormat: def.keyFormat ?? "",
         keyUrl: def.keyUrl ?? "",
-        configured: Boolean(rec) || adminHas,
-        enabled: rec?.enabled ?? adminHas,
-        hint: rec?.hint ?? (adminHas ? "admin panel" : ""),
+        configured: Boolean(rec) || adminHas || envHas,
+        enabled: rec?.enabled ?? (adminHas || envHas),
+        hint: rec?.hint ?? (adminHas ? "admin panel" : envHas ? "env" : ""),
         recordId: rec?.id ?? null,
-        customBaseUrl: rec?.baseUrl ?? fromAdmin?.baseUrl ?? "",
+        customBaseUrl: rec?.baseUrl ?? fromAdmin?.baseUrl ?? fromEnv?.baseUrl ?? "",
       };
     }),
     saved: records.map(publicView),

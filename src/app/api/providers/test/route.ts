@@ -3,6 +3,7 @@ import { PROVIDER_MAP } from "@/lib/providers";
 import { decrypt } from "@/lib/crypto";
 import { listProviders } from "@/lib/store";
 import { adminKeys, entryFrom } from "@/lib/adminKeys";
+import { envEntry } from "@/lib/envKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -21,13 +22,14 @@ export async function POST(req: Request) {
     let base = (rec?.baseUrl || def.baseUrl).replace(/\/$/, "");
     if (!apiKey && !def.keyless) {
       const admin = entryFrom(await adminKeys(), def.id);
-      if (!admin?.key)
+      const entry = admin?.key ? admin : envEntry(def.id);
+      if (!entry?.key)
         return NextResponse.json({
           ok: false,
-          message: `No key for ${def.label} (local or admin panel)`,
+          message: `No key for ${def.label} (local, admin panel, or env)`,
         });
-      apiKey = admin.key;
-      base = (admin.baseUrl || def.baseUrl).replace(/\/$/, "");
+      apiKey = entry.key;
+      base = (entry.baseUrl || def.baseUrl).replace(/\/$/, "");
     }
     if (!apiKey) apiKey = "local";
 

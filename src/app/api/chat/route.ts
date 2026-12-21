@@ -14,6 +14,7 @@ import {
 import { toolsByName, executeTool } from "@/lib/tools";
 import { streamLLM, type ChatMsg } from "@/lib/llm";
 import { adminKeys, entryFrom } from "@/lib/adminKeys";
+import { envEntry } from "@/lib/envKeys";
 import type { Message, RunStep, StreamEvent, ToolCallRec } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -89,13 +90,14 @@ export async function POST(req: Request) {
           } else {
             let admin = entryFrom(await adminKeys(), prov.id);
             if (!admin) admin = entryFrom(await adminKeys(true), prov.id); // stale-cache bypass
-            if (!admin?.key) {
+            const entry = admin?.key ? admin : envEntry(prov.id);
+            if (!entry?.key) {
               throw new Error(
-                `No API key for ${prov.label}. Add it in your admin panel (ADMIN_API_URL).`
+                `No API key for ${prov.label}. Add it in your admin panel or set ${prov.id.toUpperCase()}_API_KEY.`
               );
             }
-            apiKey = admin.key;
-            baseUrl = admin.baseUrl || undefined;
+            apiKey = entry.key;
+            baseUrl = entry.baseUrl || undefined;
           }
         }
 
