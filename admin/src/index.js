@@ -57,13 +57,17 @@ async function writeKeys(env, data) {
 
 async function authed(request, env) {
   const password = env.ADMIN_PASSWORD || "admin123";
+  const expected = await sha256Hex(password);
   // chat-client auth
   const adminKey = request.headers.get("x-admin-key");
   if (adminKey && env.ADMIN_API_KEY && adminKey === env.ADMIN_API_KEY) return true;
-  // UI session auth (cookie = sha256(password) — verifiable, not reversible)
+  // UI auth via header token (works in iframes / previews where cookies are blocked)
+  const token = request.headers.get("x-admin-token");
+  if (token && token === expected) return true;
+  // UI auth via cookie (= sha256(password) — verifiable, not reversible)
   const cookie = request.headers.get("cookie") || "";
   const m = new RegExp(`(?:^|;\\s*)${cookieName}=([a-f0-9]{64})`).exec(cookie);
-  if (m && m[1] === (await sha256Hex(password))) return true;
+  if (m && m[1] === expected) return true;
   return false;
 }
 
@@ -125,6 +129,18 @@ function renderUI() {
 <div class="toast" id="toast"></div>
 <script>
 var STATE = { auth: false, providers: [], url: location.origin };
+var TOKEN = "";
+try { TOKEN = localStorage.getItem("a4m_admin_token") || ""; } catch (e) {}
+
+function api(path, opts) {
+  opts = opts || {};
+  var h = {};
+  var oh = opts.headers || {};
+  for (var k in oh) h[k] = oh[k];
+  if (TOKEN) h["x-admin-token"] = TOKEN;
+  opts.headers = h;
+  return fetch(path, opts);
+}
 
 function el(html){ var d=document.createElement('div'); d.innerHTML=html.trim(); return d.firstChild; }
 function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},1900); }
@@ -143,9 +159,9 @@ function renderLogin(){
   var doLogin = function(){
     var pw = document.getElementById('pw').value;
     fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:pw})})
-      .then(function(r){ if(!r.ok) throw 0; return r.json(); })
-      .then(function(){ load(); })
-      .catch(function(){ document.getElementById('err').style.display='block'; });
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || 'login failed'); return j; }); })
+      .then(function(j){ TOKEN = j.token || ''; try{ localStorage.setItem('a4m_admin_token', TOKEN); }catch(e){} load(); })
+      .catch(function(e){ var el = document.getElementById('err'); el.textContent = (e && e.message) ? e.message : 'Cannot reach server'; el.style.display = 'block'; });
   };
   document.getElementById('go').onclick = doLogin;
   document.getElementById('pw').onkeydown = function(e){ if(e.key==='Enter') doLogin(); };
@@ -200,7 +216,7 @@ Then keys saved here are used automatically (5-min cache).</div>\
 
   // handlers
   document.getElementById('logout').onclick = function(){
-    document.cookie = 'a4m_admin=; Max-Age=0; path=/'; load();
+    TOKEN = ''; try{ localStorage.removeItem('a4m_admin_token'); }catch(e){} document.cookie = 'a4m_admin=; Max-Age=0; path=/'; load();
   };
   document.getElementById('theme').onclick = function(){
     var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -214,7 +230,7 @@ Then keys saved here are used automatically (5-min cache).</div>\
       var baseUrl = document.querySelector('[data-b="'+id+'"]').value.trim();
       if(!key){ toast('Paste a key first'); return; }
       btn.disabled = true;
-      fetch('/api/keys/'+id, {method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({key:key,baseUrl:baseUrl||undefined})})
+      api('/api/keys/'+id, {method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({key:key,baseUrl:baseUrl||undefined})})
         .then(function(r){ if(!r.ok) throw 0; toast('Saved ✓'); return load(); })
         .catch(function(){ btn.disabled=false; toast('Save failed'); });
     };
@@ -223,7 +239,7 @@ Then keys saved here are used automatically (5-min cache).</div>\
     btn.onclick = function(){
       var id = btn.getAttribute('data-del');
       if(!confirm('Remove this key?')) return;
-      fetch('/api/keys/'+id, {method:'DELETE'})
+      api('/api/keys/'+id, {method:'DELETE'})
         .then(function(r){ if(!r.ok) throw 0; toast('Removed'); return load(); })
         .catch(function(){ toast('Delete failed'); });
     };
@@ -232,7 +248,7 @@ Then keys saved here are used automatically (5-min cache).</div>\
 
 function load(){
   try{ var t = localStorage.getItem('a4m_admin_theme'); if(t) document.documentElement.dataset.theme = t; }catch(e){}
-  fetch('/api/status').then(function(r){ return r.json(); }).then(function(s){
+  api('/api/status').then(function(r){ return r.json(); }).then(function(s){
     STATE.auth = s.auth; STATE.providers = s.providers || [];
     if(s.auth) renderMain(); else renderLogin();
   }).catch(function(){
@@ -270,7 +286,7 @@ export default {
       if (String(body.password ?? "") !== password) return json({ error: "wrong password" }, 401);
       const token = await sha256Hex(password);
       return json(
-        { ok: true },
+        { ok: true, token },
         200,
         {
           "set-cookie": `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
