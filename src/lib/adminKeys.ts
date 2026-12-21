@@ -29,11 +29,13 @@ export function adminConfigured(): boolean {
   return Boolean(process.env.ADMIN_API_URL);
 }
 
-/** Fetch (and cache) the key map from the admin panel. null = not configured / unreachable. */
-export async function adminKeys(): Promise<AdminKeys | null> {
+/** Fetch (and cache) the key map from the admin panel. null = not configured / unreachable.
+ *  Pass force=true to bypass the cache (used right after a key miss, so a key
+ *  freshly pasted into the admin panel works without a 5-minute wait). */
+export async function adminKeys(force = false): Promise<AdminKeys | null> {
   const base = process.env.ADMIN_API_URL;
   if (!base) return null;
-  if (cache.data && Date.now() - cache.at < CACHE_MS) return cache.data;
+  if (!force && cache.data && Date.now() - cache.at < CACHE_MS) return cache.data;
 
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/api/keys`, {

@@ -13,6 +13,7 @@
  */
 
 const PROVIDERS = [
+  { id: "freellmapi", label: "FreeLLMAPI", color: "#10b981" },
   { id: "openai", label: "OpenAI", color: "#10a37f" },
   { id: "anthropic", label: "Anthropic", color: "#d97757" },
   { id: "google", label: "Google Gemini", color: "#4285f4" },

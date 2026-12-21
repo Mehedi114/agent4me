@@ -43,11 +43,31 @@ function friendlyHttpError(status: number, body: string, p: ProviderDef): string
     /* keep raw */
   }
   if (status === 401 || status === 403)
-    return `Invalid or missing API key for ${p.label}. Add a valid key on the Models page. (${detail})`;
+    return `Invalid or missing API key for ${p.label}. Add a valid key in your admin panel. (${detail})`;
   if (status === 429) return `${p.label} rate limit reached — try again shortly. (${detail})`;
   if (status === 404) return `${p.label}: model or endpoint not found. (${detail})`;
   if (status >= 500) return `${p.label} server error (${status}). ${detail}`;
   return `${p.label} error ${status}: ${detail}`;
+}
+
+/** fetch() with a friendly error when the host cannot be reached at all. */
+async function fetchUpstream(
+  url: string,
+  init: RequestInit,
+  p: ProviderDef,
+  base: string
+): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e: any) {
+    const errStr = `${String(e?.message ?? e)} ${String(e?.cause?.code ?? e?.code ?? "")}`;
+    if (/fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|UND_ERR/i.test(errStr)) {
+      throw new Error(
+        `could not reach ${p.label} at ${base} — check the base URL and that ${p.label} is running (or switch model)`
+      );
+    }
+    throw e;
+  }
 }
 
 /** Parse an SSE byte stream into (event, data) pairs. */
@@ -110,12 +130,12 @@ async function* streamOpenAI(opts: LLMOptions): AsyncGenerator<LLMIEvent> {
     body.tool_choice = "auto";
   }
 
-  const res = await fetch(url, {
+  const res = await fetchUpstream(url, {
     method: "POST",
     headers: headersFor(opts.provider, opts.apiKey),
     body: JSON.stringify(body),
     signal: opts.signal,
-  });
+  }, opts.provider, base);
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -236,12 +256,12 @@ async function* streamAnthropic(opts: LLMOptions): AsyncGenerator<LLMIEvent> {
     }));
   }
 
-  const res = await fetch(`${base}/messages`, {
+  const res = await fetchUpstream(`${base}/messages`, {
     method: "POST",
     headers: headersFor(opts.provider, opts.apiKey),
     body: JSON.stringify(body),
     signal: opts.signal,
-  });
+  }, opts.provider, base);
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");

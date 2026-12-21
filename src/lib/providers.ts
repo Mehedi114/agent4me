@@ -125,6 +125,16 @@ export const PROVIDERS: ProviderDef[] = [
     keyUrl: "https://console.x.ai",
   },
   {
+    id: "freellmapi",
+    label: "FreeLLMAPI",
+    blurb: "Local unified router — one key, 1000+ free models (use auto).",
+    color: "#10b981",
+    baseUrl: "http://127.0.0.1:31415/v1",
+    models: ["auto", "auto:fast", "auto:smart", "gemini-2.5-flash", "gemini-flash-latest", "gpt-oss-120b"],
+    auth: "bearer",
+    keyFormat: "freellmapi-…",
+  },
+  {
     id: "ollama",
     label: "Ollama (local)",
     blurb: "Run open models on your own PC — free & private.",
@@ -150,6 +160,8 @@ export function resolveProvider(model: string, explicit?: string): ProviderDef {
   if (explicit && PROVIDER_MAP[explicit]) return PROVIDER_MAP[explicit];
   const m = model.toLowerCase();
   if (m.startsWith("demo")) return PROVIDER_MAP.demo;
+  if (m === "auto" || m.startsWith("auto:") || m.startsWith("freellmapi/"))
+    return PROVIDER_MAP.freellmapi;
   if (m.includes("claude")) return PROVIDER_MAP.anthropic;
   if (m.includes("gemini")) return PROVIDER_MAP.google;
   if (m.includes("deepseek")) return PROVIDER_MAP.deepseek;

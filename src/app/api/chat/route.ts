@@ -65,7 +65,10 @@ export async function POST(req: Request) {
         modelName = String(
           body.model || agent?.model || process.env.DEFAULT_MODEL || "demo-fast"
         ).trim();
-        const prov = resolveProvider(modelName, body.provider || agent?.provider);
+        const prov = resolveProvider(
+          modelName,
+          body.provider || agent?.provider || process.env.DEFAULT_PROVIDER
+        );
         providerId = prov.id;
         kind = agent ? "agent" : "chat";
         agentName = agent?.name;
@@ -84,7 +87,8 @@ export async function POST(req: Request) {
             apiKey = decrypt(rec.apiKeyEnc);
             baseUrl = rec.baseUrl || undefined;
           } else {
-            const admin = entryFrom(await adminKeys(), prov.id);
+            let admin = entryFrom(await adminKeys(), prov.id);
+            if (!admin) admin = entryFrom(await adminKeys(true), prov.id); // stale-cache bypass
             if (!admin?.key) {
               throw new Error(
                 `No API key for ${prov.label}. Add it in your admin panel (ADMIN_API_URL).`
