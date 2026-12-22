@@ -1,0 +1,213 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { PROVIDERS } from "@/lib/providers";
+import { IconCheck, IconModels, IconPlus } from "./icons";
+
+export interface ProviderStatus {
+  id: string;
+  label: string;
+  color: string;
+  models: string[];
+  keyless?: boolean;
+  configured: boolean;
+  enabled: boolean;
+  hint: string;
+}
+
+interface Props {
+  value: string;
+  provider?: string;
+  onChange: (model: string, provider?: string) => void;
+  size?: "sm" | "md";
+  allowCustom?: boolean;
+}
+
+export default function ModelPicker({ value, provider, onChange, size = "md", allowCustom = true }: Props) {
+  const [open, setOpen] = useState(false);
+  const [statuses, setStatuses] = useState<ProviderStatus[]>([]);
+  const [custom, setCustom] = useState("");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/providers")
+      .then((r) => r.json())
+      .then((j) => {
+        if (alive && Array.isArray(j.providers)) setStatuses(j.providers);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [open]);
+
+  const statusOf = (id: string) => statuses.find((s) => s.id === id);
+  const currentLabel = (() => {
+    const def = PROVIDERS.find((p) => p.id === provider);
+    const modelName = value || "select model";
+    if (!def) return modelName;
+    return `${def.label} · ${modelName}`;
+  })();
+
+  const pick = (model: string, prov?: string) => {
+    onChange(model, prov);
+    setOpen(false);
+  };
+
+  const ready = statuses.filter((s) => s.configured || s.keyless);
+  const rest = statuses.filter((s) => !(s.configured || s.keyless));
+
+  return (
+    <div className="relative" ref={wrapRef}>
+      <button
+        type="button"
+        className={`btn ${size === "sm" ? "btn-sm" : ""} max-w-[240px]`}
+        onClick={() => setOpen((o) => !o)}
+        title="Choose model"
+      >
+        <IconModels size={size === "sm" ? 15 : 17} />
+        <span className="truncate">{currentLabel}</span>
+        <span className="text-xs opacity-60">▾</span>
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-2 right-0 sm:left-0 w-[min(360px,calc(100vw-2rem))] card overflow-hidden animate-pop shadow-card">
+          <div className="p-3 border-b border-line">
+            <div className="label !mb-1.5">Ready to chat</div>
+            <div className="flex flex-col gap-1">
+              {ready.length === 0 && (
+                <span className="text-xs muted px-1 py-1">Loading…</span>
+              )}
+              {ready.map((s) => (
+                <ProviderGroup
+                  key={s.id}
+                  status={s}
+                  currentValue={value}
+                  onPick={pick}
+                />
+              ))}
+            </div>
+          </div>
+
+          {rest.length > 0 && (
+            <div className="p-3 border-b border-line">
+              <div className="label !mb-1.5">More providers</div>
+              <div className="flex flex-col gap-1">
+                {rest.map((s) => (
+                  <ProviderGroup
+                    key={s.id}
+                    status={s}
+                    currentValue={value}
+                    onPick={pick}
+                    muted
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {allowCustom && (
+            <form
+              className="p-3 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const m = custom.trim();
+                if (m) {
+                  pick(m, provider);
+                  setCustom("");
+                }
+              }}
+            >
+              <input
+                className="input !py-2 text-sm"
+                placeholder="custom model id…"
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+              />
+              <button className="btn btn-sm" type="submit">
+                <IconPlus size={14} /> Use
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProviderGroup({
+  status,
+  currentValue,
+  onPick,
+  muted,
+}: {
+  status: ProviderStatus;
+  currentValue: string;
+  onPick: (model: string, provider: string) => void;
+  muted?: boolean;
+}) {
+  const [expand, setExpand] = useState(status.models.includes(currentValue));
+  const hasKey = status.configured || status.keyless;
+
+  return (
+    <div className="rounded-lg" style={{ background: "var(--surface)" }}>
+      <button
+        type="button"
+        className="w-full flex items-center gap-2.5 px-2.5 py-2 text-left text-sm font-semibold hover:bg-surface2 transition-colors rounded-lg"
+        style={{ opacity: muted ? 0.65 : 1 }}
+        onClick={() => setExpand((x) => !x)}
+      >
+        <span
+          className="w-6 h-6 rounded-md grid place-items-center text-[11px] font-black text-white shrink-0"
+          style={{ background: status.color }}
+        >
+          {status.label.slice(0, 1)}
+        </span>
+        <span className="flex-1 truncate">{status.label}</span>
+        {status.keyless && hasKey && <span className="chip chip-ok !py-0.5">ready</span>}
+        {status.configured && (
+          <span className="chip chip-ok !py-0.5">
+            <IconCheck size={11} /> {status.hint || "key saved"}
+          </span>
+        )}
+        
+        {status.models.length > 1 && (
+          <span className="text-[11px] muted">{expand ? "▾" : "▸"}</span>
+        )}
+      </button>
+      {expand && hasKey && (
+        <div className="pb-1.5 px-1.5 flex flex-wrap gap-1.5">
+          {status.models.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="chip hover:text-fg transition-colors"
+              style={
+                m === currentValue
+                  ? {
+                      color: "var(--fg)",
+                      borderColor: "var(--accent)",
+                      background: "color-mix(in srgb, var(--accent) 14%, transparent)",
+                    }
+                  : undefined
+              }
+              onClick={() => onPick(m, status.id)}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

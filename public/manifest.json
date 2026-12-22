@@ -1,0 +1,19 @@
+{
+  "name": "Agent4Me — Agentic Dashboard",
+  "short_name": "Agent4Me",
+  "description": "Chat with AI models through one clean dashboard.",
+  "start_url": "/chat",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
