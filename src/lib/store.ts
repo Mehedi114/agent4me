@@ -93,12 +93,27 @@ function read(): DB {
   return db;
 }
 
+/** Set once when the host filesystem is read-only (e.g. Vercel serverless). */
+let persistWarned = false;
+
 function write(db: DB): void {
+  // In-memory state always updates so requests keep working even when the
+  // host filesystem is read-only (serverless) — persistence is best-effort.
   cache.db = db;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = DB_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
-  fs.renameSync(tmp, DB_FILE);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = DB_FILE + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
+    fs.renameSync(tmp, DB_FILE);
+  } catch (e) {
+    if (!persistWarned) {
+      persistWarned = true;
+      console.warn(
+        "[store] file persistence unavailable (read-only host) — running in-memory:",
+        (e as Error)?.message
+      );
+    }
+  }
 }
 
 function mutate<T>(fn: (db: DB) => T): T {
