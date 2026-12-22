@@ -11,9 +11,11 @@
  */
 export function envEntry(providerId: string): { key?: string; baseUrl?: string } | null {
   const id = providerId.toUpperCase().replace(/-/g, "_");
-  // GEMINI_API_KEY is a common alias for the google provider
+  // Tolerated aliases: <ID>_API (e.g. GROQ_API) and GEMINI_API_KEY for google
   const key =
-    process.env[`${id}_API_KEY`] || (id === "GOOGLE" ? process.env.GEMINI_API_KEY : undefined);
+    process.env[`${id}_API_KEY`] ||
+    process.env[`${id}_API`] ||
+    (id === "GOOGLE" ? process.env.GEMINI_API_KEY : undefined);
   if (!key) return null;
   const baseUrl = process.env[`${id}_API_BASE_URL`] || undefined;
   return { key, baseUrl };
