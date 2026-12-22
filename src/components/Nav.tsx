@@ -94,10 +94,7 @@ export default function Nav() {
   return (
     <>
       {/* ---------------- fixed header (desktop nav + mobile bar) ---------------- */}
-      <header
-        className="fixed top-0 inset-x-0 z-50 h-14 border-b border-line"
-        style={{ background: "var(--bg)" }}
-      >
+      <header className="fixed top-0 inset-x-0 z-50 h-14 border-b border-line glass-header">
         <div className="h-full px-3 md:px-5 flex items-center gap-1.5">
           <Logo />
 

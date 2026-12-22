@@ -107,7 +107,9 @@ export async function POST(req: Request) {
           let conv = body.conversationId ? getConversation(String(body.conversationId)) : undefined;
           if (!conv) {
             const firstUser = [...clientMsgs].reverse().find((m) => m.role === "user");
-            conversationId = uid();
+            // Trust a client-provided id so local (browser) history and the
+            // server always agree on the conversation key.
+            conversationId = String(body.conversationId || uid());
             conv = {
               id: conversationId,
               title: (firstUser?.content ?? "New chat").replace(/\s+/g, " ").slice(0, 60) || "New chat",

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import ToastHost from "@/components/Toast";
+import Water from "@/components/Water";
 
 export const metadata: Metadata = {
   title: "Agent4Me — Agentic Dashboard",
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body className="min-h-screen font-sans">
+        <Water />
         <Nav />
         <main className="mobile-offset">{children}</main>
         <ToastHost />

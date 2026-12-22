@@ -189,3 +189,10 @@ export const IconSwords = (p: P) => (
     <path d="M14 18l2 2M10 18l-2 2" />
   </S>
 );
+
+export const IconClock = (p: P) => (
+  <S {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5V12l3 2" />
+  </S>
+);

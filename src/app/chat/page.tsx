@@ -7,6 +7,7 @@ import { toast } from "@/components/Toast";
 import {
   IconCheck,
   IconChat,
+  IconClock,
   IconCopy,
   IconPlus,
   IconSend,
@@ -15,6 +16,7 @@ import {
   IconX,
 } from "@/components/icons";
 import { greeting, readStream, timeAgo } from "@/lib/util";
+import * as localHistory from "@/lib/localHistory";
 
 /* ---------------------------------- types ---------------------------------- */
 
@@ -33,11 +35,12 @@ interface UIMessage {
 interface Conv {
   id: string;
   title: string;
-  model: string;
+  model?: string;
   provider?: string;
   agentId?: string;
   messageCount: number;
   updatedAt: string;
+  createdAt?: string;
 }
 
 interface LiveStep {
@@ -71,6 +74,9 @@ function ChatInner() {
   const [toolsOn, setToolsOn] = useState(true);
   const [agent, setAgent] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [agentList, setAgentList] = useState<any[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [mention, setMention] = useState({ open: false, q: "", at: -1, idx: 0 });
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -79,6 +85,10 @@ function ChatInner() {
   /* -------- init -------- */
   useEffect(() => {
     fetchConversations();
+    fetch("/api/agents")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => setAgentList(j?.agents ?? []))
+      .catch(() => {});
 
     const agentId = params.get("agent");
     const convId = params.get("c");
@@ -102,9 +112,9 @@ function ChatInner() {
     try {
       const r = await fetch("/api/conversations");
       const j = await r.json();
-      setConversations(j.conversations ?? []);
+      setConversations(localHistory.mergeWithServer(j?.conversations ?? []));
     } catch {
-      /* ignore */
+      setConversations(localHistory.mergeWithServer([]));
     }
   }, []);
 
@@ -112,6 +122,27 @@ function ChatInner() {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, steps]);
+
+  /* -------- browser-side history (serverless hosts can't persist) -------- */
+  useEffect(() => {
+    if (streaming || !activeId || !messages.length) return;
+    const firstUser = messages.find((m) => m.role === "user");
+    const lastAsst = [...messages].reverse().find((m) => m.role === "assistant");
+    const meta = conversations.find((c) => c.id === activeId);
+    localHistory.upsertConversation({
+      id: activeId,
+      title: (meta?.title || firstUser?.content || "New chat").replace(/\s+/g, " ").slice(0, 60),
+      model: lastAsst?.model || meta?.model,
+      provider: meta?.provider,
+      agentId: agent?.id || meta?.agentId,
+      messageCount: messages.length,
+      updatedAt: new Date().toISOString(),
+      createdAt: meta?.createdAt || messages[0]?.createdAt || new Date().toISOString(),
+    });
+    localHistory.upsertMessages(activeId, messages);
+    setConversations((prev) => localHistory.mergeWithServer(prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streaming, messages, activeId]);
 
   /* -------- actions -------- */
 
@@ -128,26 +159,45 @@ function ChatInner() {
     setLoading(true);
     setDrawer(false);
     try {
-      const r = await fetch(`/api/conversations/${id}`);
-      if (!r.ok) throw new Error("not found");
-      const j = await r.json();
+      let serverMsgs: any[] | null = null;
+      let convMeta: any = null;
+      try {
+        const r = await fetch(`/api/conversations/${id}`);
+        if (r.ok) {
+          const j = await r.json();
+          serverMsgs = j.messages ?? [];
+          convMeta = j.conversation ?? null;
+        }
+      } catch {
+        /* serverless — fall back to browser history */
+      }
+
+      const mapMsg = (m: any) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        model: m.model,
+        toolCalls: m.toolCalls,
+        toolCallId: m.toolCallId,
+        createdAt: m.createdAt,
+        latencyMs: m.latencyMs,
+      });
+
+      const fromServer = serverMsgs && serverMsgs.length ? serverMsgs.map(mapMsg) : null;
+      const fromLocal = localHistory.getMessages(id);
+      const localMeta = localHistory.list().find((c) => c.id === id);
+      const msgs = fromServer ?? fromLocal;
+
+      if (!msgs && !convMeta && !localMeta) throw new Error("not found");
+
       setActiveId(id);
       setAgent(null);
       setSteps([]);
-      setMessages(
-        (j.messages ?? []).map((m: any) => ({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          model: m.model,
-          toolCalls: m.toolCalls,
-          toolCallId: m.toolCallId,
-          createdAt: m.createdAt,
-          latencyMs: m.latencyMs,
-        }))
-      );
-      if (j.conversation?.agentId) {
-        fetch(`/api/agents/${j.conversation.agentId}`)
+      setMessages((msgs ?? []) as unknown as UIMessage[]);
+
+      const agentId = convMeta?.agentId ?? localMeta?.agentId;
+      if (agentId) {
+        fetch(`/api/agents/${agentId}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((j2) => j2?.agent && setAgent(j2.agent))
           .catch(() => {});
@@ -163,7 +213,8 @@ function ChatInner() {
   const deleteConversation = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm("Delete this conversation?")) return;
-    await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+    await fetch(`/api/conversations/${id}`, { method: "DELETE" }).catch(() => {});
+    localHistory.removeConversation(id);
     if (activeId === id) setNewChat();
     fetchConversations();
     toast("Conversation deleted", "ok");
@@ -173,6 +224,19 @@ function ChatInner() {
     async (overrideText?: string) => {
       const content = (overrideText ?? input).trim();
       if (!content || streaming) return;
+
+      // agent from the picker, or the first @mention in the text
+      let resolved = agent;
+      if (!resolved) {
+        const hit = agentList.find((a) => a.name && content.includes("@" + a.name));
+        if (hit) {
+          resolved = hit;
+          setAgent(hit);
+        }
+      }
+
+      // client-generated id keeps browser history and the server in sync
+      const convId = activeId ?? crypto.randomUUID();
 
       const userMsg: UIMessage = {
         id: crypto.randomUUID(),
@@ -196,9 +260,9 @@ function ChatInner() {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            conversationId: activeId,
-            agentId: agent?.id,
-            tools: toolsOn ? (agent?.tools?.length ? agent.tools : ALL_TOOLS) : [],
+            conversationId: convId,
+            agentId: resolved?.id,
+            tools: toolsOn ? (resolved?.tools?.length ? resolved.tools : ALL_TOOLS) : [],
             messages: history.map((m) => ({
               id: m.id,
               role: m.role,
@@ -261,7 +325,7 @@ function ChatInner() {
         fetchConversations();
       }
     },
-    [input, streaming, messages, activeId, agent, toolsOn, fetchConversations]
+    [input, streaming, messages, activeId, agent, agentList, toolsOn, fetchConversations]
   );
 
   const stop = () => abortRef.current?.abort();
@@ -286,6 +350,43 @@ function ChatInner() {
     el.style.height = Math.min(el.scrollHeight, 190) + "px";
   };
 
+  /* -------- @mention popup -------- */
+  const mentionOpts = mention.open
+    ? agentList
+        .filter((a) => a.name && a.name.toLowerCase().startsWith(mention.q.toLowerCase()))
+        .slice(0, 6)
+    : [];
+
+  const closeMention = () => setMention((m) => (m.open ? { ...m, open: false, at: -1 } : m));
+
+  const updateMention = (text: string, caret: number) => {
+    const upto = text.slice(0, caret);
+    const at = upto.lastIndexOf("@");
+    if (at < 0 || (at > 0 && !/\s/.test(upto[at - 1]))) return closeMention();
+    const q = upto.slice(at + 1);
+    if (q.includes("\n") || q.length > 30) return closeMention();
+    const opts = agentList.filter((a) => a.name && a.name.toLowerCase().startsWith(q.toLowerCase()));
+    if (!opts.length) return closeMention();
+    setMention({ open: true, q, at, idx: 0 });
+  };
+
+  const pickMention = (name: string) => {
+    const el = taRef.current;
+    const at = mention.at;
+    if (at < 0) return;
+    const caret = el?.selectionStart ?? input.length;
+    const next = input.slice(0, at) + "@" + name + " " + input.slice(caret);
+    setInput(next);
+    closeMention();
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = at + name.length + 2;
+      el.setSelectionRange(pos, pos);
+      autoGrow(el);
+    });
+  };
+
   const activeConv = conversations.find((c) => c.id === activeId);
 
   const toolCount = toolsOn ? (agent?.tools?.length ? agent.tools.length : ALL_TOOLS.length) : 0;
@@ -306,16 +407,83 @@ function ChatInner() {
           </button>
         </div>
       )}
+      <div className="relative">
+      {mention.open && mentionOpts.length > 0 && (
+        <div className="absolute left-0 right-0 bottom-full mb-2 z-40 card p-1.5 pop-up max-h-52 overflow-y-auto scroll-thin flex flex-col gap-0.5">
+          {mentionOpts.map((a, i) => (
+            <button
+              key={a.id}
+              type="button"
+              className={`nav-item !py-2 ${i === mention.idx ? "active" : ""}`}
+              onMouseEnter={() => setMention((m) => ({ ...m, idx: i }))}
+              onClick={() => pickMention(a.name)}
+            >
+              <span className="text-base leading-none">{a.emoji || "🤖"}</span>
+              <span className="text-[13px] truncate">{a.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div
-        className="flex items-end gap-1.5 border"
+        className="flex items-end gap-1.5 border water-shell"
         style={{
           borderRadius: centered ? "1.75rem" : "1.6rem",
-          background: "var(--bg2)",
+          background: "var(--surface)",
           borderColor: "var(--border)",
           padding: centered ? "0.7rem 0.85rem" : "0.35rem 0.75rem",
           boxShadow: centered ? "var(--shadow)" : "none",
         }}
       >
+        <span className="relative shrink-0">
+          <button
+            type="button"
+            className={`chip !py-1.5 !px-2.5 hover:opacity-80 ${agent ? "chip-accent" : ""}`}
+            onClick={() => setPickerOpen((o) => !o)}
+            title="Choose agent"
+          >
+            {agent ? (
+              <>
+                <span>{agent.emoji || "🤖"}</span>
+                <span className="max-w-[90px] truncate">{agent.name}</span>
+              </>
+            ) : (
+              <>🤖 Auto</>
+            )}
+            <span className="text-[8px] opacity-60">▼</span>
+          </button>
+          {pickerOpen && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setPickerOpen(false)} />
+              <div className="absolute left-0 bottom-full mb-2 z-40 w-56 card p-1.5 pop-up max-h-64 overflow-y-auto scroll-thin flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  className={`nav-item !py-2 ${!agent ? "active" : ""}`}
+                  onClick={() => {
+                    setAgent(null);
+                    setPickerOpen(false);
+                  }}
+                >
+                  <span className="text-base leading-none">🤖</span>
+                  <span className="text-[13px]">Auto (default)</span>
+                </button>
+                {agentList.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`nav-item !py-2 ${agent?.id === a.id ? "active" : ""}`}
+                    onClick={() => {
+                      setAgent(a);
+                      setPickerOpen(false);
+                    }}
+                  >
+                    <span className="text-base leading-none">{a.emoji || "🤖"}</span>
+                    <span className="text-[13px] truncate">{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </span>
         <button
           className={`btn btn-ghost btn-icon shrink-0 ${toolsOn ? "" : "opacity-40"}`}
           onClick={() => setToolsOn((t) => !t)}
@@ -338,8 +506,34 @@ function ChatInner() {
           onChange={(e) => {
             setInput(e.target.value);
             autoGrow(e.target);
+            updateMention(e.target.value, e.target.selectionStart ?? e.target.value.length);
           }}
           onKeyDown={(e) => {
+            if (mention.open && mentionOpts.length > 0) {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setMention((m) => ({ ...m, idx: (m.idx + 1) % mentionOpts.length }));
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setMention((m) => ({
+                  ...m,
+                  idx: (m.idx - 1 + mentionOpts.length) % mentionOpts.length,
+                }));
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                pickMention(mentionOpts[mention.idx].name);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeMention();
+                return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               send();
@@ -361,6 +555,7 @@ function ChatInner() {
           </button>
         )}
       </div>
+      </div>
       {!centered && (
         <div className="flex items-center justify-between mt-1.5 px-1">
           <span className="text-[11px] muted">{toolCount > 0 ? `🧰 ${toolCount} tools` : ""}</span>
@@ -378,7 +573,7 @@ function ChatInner() {
       <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-line bg-bg2/40">
         <div className="p-3 flex items-center justify-between gap-2 border-b border-line">
           <span className="text-sm font-bold flex items-center gap-2">
-            <IconChat size={16} /> Chats
+            <IconClock size={15} /> Recent
           </span>
           <button className="btn btn-sm btn-primary" onClick={setNewChat}>
             <IconPlus size={14} /> New
@@ -399,7 +594,7 @@ function ChatInner() {
           <aside className="fixed inset-y-0 left-0 z-50 w-[82vw] max-w-72 flex flex-col border-r border-line bg-bg2 md:hidden animate-pop">
             <div className="p-3 flex items-center justify-between border-b border-line">
               <span className="text-sm font-bold flex items-center gap-2">
-                <IconChat size={16} /> Chats
+                <IconClock size={15} /> Recent
               </span>
               <div className="flex gap-1.5">
                 <button className="btn btn-sm btn-primary" onClick={setNewChat}>
@@ -423,7 +618,7 @@ function ChatInner() {
       {/* ============ main column ============ */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* header */}
-        <div className="shrink-0 h-12 flex items-center gap-2 px-3 md:px-5 border-b border-line">
+        <div className="shrink-0 h-12 flex items-center gap-2 px-3 md:px-5 border-b border-line glass-header">
           <button
             className="btn btn-ghost btn-icon md:hidden"
             onClick={() => setDrawer(true)}
@@ -451,18 +646,47 @@ function ChatInner() {
         </div>
 
         {empty ? (
-          /* ---------------- ChatGPT-style centered home ---------------- */
-          <div className="flex-1 flex flex-col items-center justify-center px-4 pb-8">
-            <span
-              className="inline-grid place-items-center w-12 h-12 rounded-2xl font-black text-white text-lg mb-5"
-              style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-            >
-              A4
-            </span>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-center mb-6">
-              {greeting()}, commander 👋
-            </h1>
-            <div className="w-full max-w-2xl">{renderComposer(true)}</div>
+          /* ---------------- clean water home: greeting + composer + recent ---------------- */
+          <div className="flex-1 overflow-y-auto scroll-thin px-4 pb-8">
+            <div className="m-auto w-full max-w-2xl flex flex-col items-center py-8">
+              <span
+                className="inline-grid place-items-center w-12 h-12 rounded-2xl font-black text-white text-lg mb-5"
+                style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
+              >
+                A4
+              </span>
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-center mb-6">
+                {greeting()}, commander 👋
+              </h1>
+              <div className="w-full">{renderComposer(true)}</div>
+
+              {/* prominent Recent section */}
+              {conversations.length > 0 && (
+                <div className="w-full mt-7 animate-fadeUp">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider muted mb-2 px-1">
+                    <IconClock size={13} /> Recent
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {conversations.slice(0, 6).map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => openConversation(c.id)}
+                        className="nav-item group text-left"
+                      >
+                        <IconChat size={15} className="shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-semibold">{c.title}</span>
+                          <span className="block text-[11px] muted truncate">
+                            {timeAgo(c.updatedAt)}
+                            {c.model ? ` · ${c.model}` : ""}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -497,10 +721,7 @@ function ChatInner() {
             </div>
 
             {/* composer (bottom) */}
-            <div
-              className="shrink-0 border-t border-line px-3 md:px-6 pt-2.5 pb-3"
-              style={{ background: "var(--bg)" }}
-            >
+            <div className="shrink-0 border-t border-line px-3 md:px-6 pt-2.5 pb-3 glass-header">
               <div className="max-w-3xl mx-auto">{renderComposer(false)}</div>
             </div>
           </>
