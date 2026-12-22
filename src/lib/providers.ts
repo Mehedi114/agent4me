@@ -61,10 +61,10 @@ export const PROVIDERS: ProviderDef[] = [
   {
     id: "google",
     label: "Google Gemini",
-    blurb: "Gemini 2.5 Pro & Flash via the OpenAI-compatible endpoint.",
+    blurb: "Gemini 3.x Flash — free tier via AI Studio (OpenAI-compatible).",
     color: "#4285f4",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
-    models: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    models: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
     auth: "bearer",
     keyFormat: "AIza…",
     keyUrl: "https://aistudio.google.com/apikey",
