@@ -69,12 +69,7 @@ export function ThemeButton({ className = "" }: { className?: string }) {
 function Logo({ compact }: { compact?: boolean }) {
   return (
     <Link href="/" className="flex items-center gap-2 shrink-0">
-      <span
-        className="grid place-items-center w-8 h-8 rounded-lg font-extrabold text-white text-[13px]"
-        style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-      >
-        A4
-      </span>
+      <img src="/logo.png" alt="Agent4Me" className="w-8 h-8 rounded-lg" />
       {!compact && (
         <span className="font-extrabold tracking-tight text-[15px] hidden lg:block">
           Agent<span className="grad-text">4</span>Me

@@ -2,6 +2,8 @@ export interface ToolDef {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /** Executed on the user's device (Android app), never on the server. */
+  local?: boolean;
 }
 
 export const TOOL_CATALOG: (ToolDef & { label: string; emoji: string })[] = [
@@ -34,6 +36,49 @@ export const TOOL_CATALOG: (ToolDef & { label: string; emoji: string })[] = [
       type: "object",
       properties: { url: { type: "string", description: "Absolute http(s) URL to fetch" } },
       required: ["url"],
+    },
+  },
+  {
+    name: "list_files",
+    label: "List folder",
+    emoji: "📁",
+    local: true,
+    description:
+      "List the files and folders inside a directory on the user's device (available in the Android app only).",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Absolute folder path, e.g. /storage/emulated/0/Download" },
+      },
+      required: ["path"],
+    },
+  },
+  {
+    name: "read_file",
+    label: "Read file",
+    emoji: "📄",
+    local: true,
+    description:
+      "Read a text file from the user's device (Android app only). Returns up to 20k characters.",
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string", description: "Absolute file path" } },
+      required: ["path"],
+    },
+  },
+  {
+    name: "write_file",
+    label: "Write file",
+    emoji: "📝",
+    local: true,
+    description: "Write text content to a file on the user's device (Android app only).",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Absolute file path" },
+        content: { type: "string", description: "Text content to write" },
+      },
+      required: ["path", "content"],
     },
   },
 ];
@@ -150,6 +195,10 @@ export async function executeTool(name: string, rawInput?: string): Promise<stri
   }
 
   switch (name) {
+    case "list_files":
+    case "read_file":
+    case "write_file":
+      throw new Error("This tool runs on the user's device inside the Android app, not on the server.");
     case "get_current_time": {
       const now = new Date();
       return JSON.stringify(

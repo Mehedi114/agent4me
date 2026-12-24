@@ -16,6 +16,7 @@ import { streamLLM, type ChatMsg } from "@/lib/llm";
 import { adminKeys, entryFrom } from "@/lib/adminKeys";
 import { envEntry } from "@/lib/envKeys";
 import type { Message, RunStep, StreamEvent, ToolCallRec } from "@/lib/types";
+import { baseInstructions } from "@/lib/instructions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -143,10 +144,15 @@ export async function POST(req: Request) {
         send({ type: "meta", conversationId, runId });
 
         // --- working message array for the model ---
-        const system = agent?.system;
+        // Base agentic instructions apply to EVERY provider/model (Google,
+        // Groq, any key added later); the agent's own system stacks on top.
+        // Client-supplied system messages are dropped — prompt comes from here.
+        const system = [baseInstructions(), agent?.system].filter(Boolean).join("\n\n");
         const work: ChatMsg[] = [
           ...(system ? [{ role: "system" as const, content: system }] : []),
-          ...clientMsgs.map(
+          ...clientMsgs
+            .filter((m) => m.role !== "system")
+            .map(
             (m): ChatMsg => ({
               role: m.role,
               content: m.content ?? "",
@@ -198,6 +204,22 @@ export async function POST(req: Request) {
           }
 
           if (!pending.length) break;
+
+          // --- native-app mode: hand the tool calls to the client (it runs
+          // them on the device) and end this request; the client appends the
+          // results and re-posts to continue the loop.
+          if (body.clientTools) {
+            send({ type: "tool_calls", calls: pending });
+            send({
+              type: "done",
+              tokens: tokens || undefined,
+              latencyMs: Date.now() - startedAt,
+              model: modelName,
+              provider: prov.id,
+              needsTool: true,
+            });
+            return; // finally{} closes the stream
+          }
 
           // record the assistant turn that requested tools
           const assistantMsgId = uid();

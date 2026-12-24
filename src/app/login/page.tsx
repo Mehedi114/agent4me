@@ -63,12 +63,11 @@ function LoginInner() {
   return (
     <div className="min-h-screen grid place-items-center px-4">
       <form onSubmit={submit} className="card p-7 w-full max-w-sm animate-pop text-center">
-        <span
-          className="inline-grid place-items-center w-14 h-14 rounded-2xl font-extrabold text-white text-xl mb-4 shadow-glow"
-          style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-        >
-          A4
-        </span>
+        <img
+          src="/logo.png"
+          alt="Agent4Me"
+          className="w-14 h-14 rounded-2xl mb-4 shadow-glow mx-auto"
+        />
         <h1 className="text-xl font-extrabold">Dashboard locked</h1>
         <p className="muted text-sm mt-1 mb-5">Enter your PIN to open Agent4Me.</p>
         <input

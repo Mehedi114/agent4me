@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, memo, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Markdown from "@/components/Markdown";
+import { formatMessage } from "@/lib/format";
+import { isNativeApp, runLocalTool } from "@/lib/nativeTools";
 import { toast } from "@/components/Toast";
 import {
   IconCheck,
@@ -51,6 +52,7 @@ interface LiveStep {
 }
 
 const ALL_TOOLS = ["get_current_time", "calculate", "fetch_page"];
+const LOCAL_TOOLS = ["list_files", "read_file", "write_file"];
 
 const TOOL_EMOJI: Record<string, string> = {
   get_current_time: "🕒",
@@ -186,7 +188,12 @@ function ChatInner() {
       const fromServer = serverMsgs && serverMsgs.length ? serverMsgs.map(mapMsg) : null;
       const fromLocal = localHistory.getMessages(id);
       const localMeta = localHistory.list().find((c) => c.id === id);
-      const msgs = fromServer ?? fromLocal;
+
+      // union by id: server order first, then any local-only (newer) messages
+      const map = new Map<string, any>();
+      for (const m of fromServer ?? []) map.set(m.id, m);
+      for (const m of fromLocal ?? []) if (!map.has(m.id)) map.set(m.id, m);
+      const msgs = map.size ? [...map.values()] : null;
 
       if (!msgs && !convMeta && !localMeta) throw new Error("not found");
 
@@ -245,7 +252,7 @@ function ChatInner() {
         createdAt: new Date().toISOString(),
       };
       const history = [...messages.filter((m) => m.role !== "system"), userMsg];
-      const asstId = crypto.randomUUID();
+      let asstId = crypto.randomUUID();
       setMessages([...history, { id: asstId, role: "assistant", content: "" }]);
       setInput("");
       setStreaming(true);
@@ -255,15 +262,35 @@ function ChatInner() {
       const abort = new AbortController();
       abortRef.current = abort;
 
+      // Native Android app: tools (incl. phone file access) run ON THE DEVICE —
+      // the server streams tool calls back, this client executes them and
+      // re-posts with the results until the model gives a final answer.
+      const native = isNativeApp();
+      const baseTools = resolved?.tools?.length ? resolved.tools : ALL_TOOLS;
+      const toolList = !toolsOn
+        ? []
+        : native
+          ? [...new Set([...baseTools, ...LOCAL_TOOLS])]
+          : baseTools;
+      let work = history;
+
       try {
+        for (let round = 0; round < 6; round++) {
+        let acc = "";
+        let roundModel: string | undefined;
+        let roundLatency: number | undefined;
+        let needsTool = false;
+        const calls: { id: string; name: string; args: string }[] = [];
+
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             conversationId: convId,
             agentId: resolved?.id,
-            tools: toolsOn ? (resolved?.tools?.length ? resolved.tools : ALL_TOOLS) : [],
-            messages: history.map((m) => ({
+            tools: toolList,
+            clientTools: native || undefined,
+            messages: work.map((m) => ({
               id: m.id,
               role: m.role,
               content: m.content,
@@ -279,6 +306,7 @@ function ChatInner() {
           if (ev.type === "meta") {
             setActiveId(ev.conversationId);
           } else if (ev.type === "delta") {
+            acc += ev.text;
             setMessages((prev) =>
               prev.map((m) => (m.id === asstId ? { ...m, content: m.content + ev.text } : m))
             );
@@ -293,7 +321,12 @@ function ChatInner() {
               }
               return [...prev, { name: ev.name, status: ev.status, result: ev.result }];
             });
+          } else if (ev.type === "tool_calls") {
+            calls.push(...(ev.calls ?? []));
           } else if (ev.type === "done") {
+            roundModel = ev.model;
+            roundLatency = ev.latencyMs;
+            if (ev.needsTool) needsTool = true;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId ? { ...m, model: ev.model, latencyMs: ev.latencyMs } : m
@@ -306,6 +339,52 @@ function ChatInner() {
             toast(ev.message, "error");
           }
         });
+
+        if (!(needsTool && calls.length)) break;
+
+        // persist the assistant tool-call turn + run each tool on-device
+        work = [
+          ...work,
+          {
+            id: asstId,
+            role: "assistant",
+            content: acc,
+            model: roundModel,
+            latencyMs: roundLatency,
+            toolCalls: calls,
+            createdAt: new Date().toISOString(),
+          } as UIMessage,
+        ];
+        for (const call of calls) {
+          setSteps((prev) => [...prev, { name: call.name, status: "start", input: call.args }]);
+          let result: string;
+          try {
+            result = await runLocalTool(call.name, call.args);
+          } catch (err: any) {
+            result = `error: ${err?.message ?? err}`;
+          }
+          const rr = result;
+          setSteps((prev) =>
+            prev.map((st) =>
+              st.name === call.name && st.status === "start"
+                ? { ...st, status: "done" as const, result: rr.slice(0, 500) }
+                : st
+            )
+          );
+          work = [
+            ...work,
+            {
+              id: crypto.randomUUID(),
+              role: "tool",
+              content: result,
+              toolCallId: call.id,
+              createdAt: new Date().toISOString(),
+            } as UIMessage,
+          ];
+        }
+        asstId = crypto.randomUUID();
+        setMessages([...work, { id: asstId, role: "assistant", content: "" }]);
+        } // end tool rounds
       } catch (e: any) {
         if (e?.name === "AbortError") {
           toast("Generation stopped", "info");
@@ -320,6 +399,12 @@ function ChatInner() {
           toast(e?.message ?? "Request failed", "error");
         }
       } finally {
+        // drop an empty trailing placeholder (e.g. tool-round cap hit)
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.id === asstId && !last.content && !last.toolCalls) return prev.slice(0, -1);
+          return prev;
+        });
         setStreaming(false);
         abortRef.current = null;
         fetchConversations();
@@ -649,12 +734,7 @@ function ChatInner() {
           /* ---------------- clean water home: greeting + composer + recent ---------------- */
           <div className="flex-1 overflow-y-auto scroll-thin px-4 pb-8">
             <div className="m-auto w-full max-w-2xl flex flex-col items-center py-8">
-              <span
-                className="inline-grid place-items-center w-12 h-12 rounded-2xl font-black text-white text-lg mb-5"
-                style={{ background: "linear-gradient(135deg, var(--accent), var(--accent2))" }}
-              >
-                A4
-              </span>
+              <img src="/logo.png" alt="" className="w-12 h-12 rounded-2xl mb-5" />
               <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-center mb-6">
                 {greeting()}, commander 👋
               </h1>
@@ -789,7 +869,7 @@ function ConvList({
   );
 }
 
-function MessageBubble({ m, agent, streaming }: { m: UIMessage; agent: any; streaming: boolean }) {
+const MessageBubble = memo(function MessageBubble({ m, agent, streaming }: { m: UIMessage; agent: any; streaming: boolean }) {
   const [copied, setCopied] = useState(false);
 
   if (m.role === "tool") {
@@ -845,7 +925,7 @@ function MessageBubble({ m, agent, streaming }: { m: UIMessage; agent: any; stre
           </div>
         ) : m.content ? (
           <div className="group relative">
-            <Markdown>{m.content}</Markdown>
+            <div className="md">{formatMessage(m.content)}</div>
             <button
               onClick={copy}
               className="absolute -top-1 right-0 btn btn-ghost btn-sm opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
@@ -859,9 +939,9 @@ function MessageBubble({ m, agent, streaming }: { m: UIMessage; agent: any; stre
         )}
     </div>
   );
-}
+});
 
-function ToolStep({ step, live }: { step: LiveStep; live: boolean }) {
+const ToolStep = memo(function ToolStep({ step, live }: { step: LiveStep; live: boolean }) {
   const emoji = TOOL_EMOJI[step.name] ?? "🔧";
   const running = step.status === "start" && live;
   return (
@@ -892,7 +972,7 @@ function ToolStep({ step, live }: { step: LiveStep; live: boolean }) {
       )}
     </div>
   );
-}
+});
 
 function TypingIndicator({ inline }: { inline?: boolean }) {
   return (

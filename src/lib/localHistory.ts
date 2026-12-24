@@ -36,22 +36,31 @@ const MAX_MSGS_PER_CONV = 60;
 
 type Store = { convs: HistConv[]; msgs: Record<string, HistMsg[]> };
 
+let cache: { raw: string | null; store: Store } | null = null;
+
 function load(): Store {
   try {
     const raw = localStorage.getItem(KEY);
+    if (cache && cache.raw === raw) return cache.store;
+    let store: Store = { convs: [], msgs: {} };
     if (raw) {
       const s = JSON.parse(raw);
-      return { convs: Array.isArray(s.convs) ? s.convs : [], msgs: s.msgs && typeof s.msgs === "object" ? s.msgs : {} };
+      store = {
+        convs: Array.isArray(s.convs) ? s.convs : [],
+        msgs: s.msgs && typeof s.msgs === "object" ? s.msgs : {},
+      };
     }
+    cache = { raw, store };
+    return store;
   } catch {
-    /* ignore */
+    return { convs: [], msgs: {} };
   }
-  return { convs: [], msgs: {} };
 }
 
 function persist(s: Store) {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
+    cache = { raw: JSON.stringify(s), store: s };
   } catch {
     // quota — drop half the messages and retry once
     try {
@@ -95,11 +104,17 @@ export function upsertConversation(conv: HistConv) {
 export function upsertMessages(convId: string, msgs: HistMsg[]) {
   if (!msgs.length) return;
   const s = load();
-  const map = new Map((s.msgs[convId] ?? []).map((m) => [m.id, m]));
-  for (const m of msgs) map.set(m.id, m);
-  s.msgs[convId] = [...map.values()]
-    .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))
-    .slice(-MAX_MSGS_PER_CONV);
+  // The caller's array order IS the on-screen order — keep it as-is.
+  // (Sorting by createdAt used to jumble replies: streaming messages
+  // often have no timestamp yet and empty strings sort first.)
+  const seen = new Set<string>();
+  const ordered: HistMsg[] = [];
+  for (const m of msgs) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    ordered.push(m);
+  }
+  s.msgs[convId] = ordered.slice(-MAX_MSGS_PER_CONV);
   persist(s);
 }
 
