@@ -35,3 +35,11 @@ next-env.d.ts
 # admin panel local storage
 admin/.data.json
 public/ffmpeg/
+
+# PC Agent local state
+pc-agent/node_modules/
+pc-agent/.tmp/
+pc-agent/token.txt
+pc-agent/cloudflared
+pc-agent/cloudflared.exe
+pc-agent/workspace/

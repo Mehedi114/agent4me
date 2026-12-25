@@ -18,6 +18,17 @@ export function registerVideoFiles(files: { name: string; file: File }[]) {
   for (const f of files) attached.set(f.name, f);
 }
 
+export function getAttached(name: string): File | null {
+  return attached.get(name)?.file ?? null;
+}
+
+/** Register an externally-produced output (e.g. from the PC Agent). */
+export function registerOutput(callId: string, blob: Blob, filename: string) {
+  const prev = outputs.get(callId);
+  if (prev) URL.revokeObjectURL(prev.url);
+  outputs.set(callId, { url: URL.createObjectURL(blob), filename });
+}
+
 /** callId → output blob, so the tool card can show a download button. */
 const outputs = new Map<string, { url: string; filename: string }>();
 export function videoOutputFor(callId: string) {

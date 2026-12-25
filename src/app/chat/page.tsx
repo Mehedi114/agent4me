@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { formatMessage } from "@/lib/format";
 import { isNativeApp, runLocalTool } from "@/lib/nativeTools";
 import { registerVideoFiles, videoOutputFor, clearVideoOutputs } from "@/lib/videoTools";
+import { pcConfigured } from "@/lib/pcAgent";
 import { toast } from "@/components/Toast";
 import {
   IconCheck,
@@ -308,7 +309,14 @@ function ChatInner() {
       const baseTools = resolved?.tools?.length ? resolved.tools : ALL_TOOLS;
       const toolList = !toolsOn
         ? []
-        : [...new Set([...baseTools, ...VIDEO_TOOLS, ...(native ? LOCAL_TOOLS : [])])];
+        : [
+            ...new Set([
+              ...baseTools,
+              ...VIDEO_TOOLS,
+              ...(pcConfigured() ? ["video_render"] : []),
+              ...(native ? LOCAL_TOOLS : []),
+            ]),
+          ];
       let work = history;
 
       try {
@@ -546,6 +554,7 @@ function ChatInner() {
   const toolCount = toolsOn
     ? (agent?.tools?.length ? agent.tools.length : ALL_TOOLS.length) +
       VIDEO_TOOLS.length +
+      (pcConfigured() ? 1 : 0) +
       (isNativeApp() ? LOCAL_TOOLS.length : 0)
     : 0;
 

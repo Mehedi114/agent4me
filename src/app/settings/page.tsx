@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "@/components/Toast";
+import { getPc, setPc, clearPc, pcStatus } from "@/lib/pcAgent";
 import {
   IconDownload,
   IconMoon,
@@ -16,6 +17,9 @@ export default function SettingsPage() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [busy, setBusy] = useState<string | null>(null);
   const [stats, setStats] = useState<any>(null);
+  const [pcUrl, setPcUrl] = useState("");
+  const [pcToken, setPcToken] = useState("");
+  const [pcState, setPcState] = useState<string>("");
 
   useEffect(() => {
     setTheme((document.documentElement.dataset.theme as "dark" | "light") || "dark");
@@ -23,7 +27,52 @@ export default function SettingsPage() {
       .then((r) => r.json())
       .then(setStats)
       .catch(() => {});
+    const pc = getPc();
+    if (pc) {
+      setPcUrl(pc.url);
+      setPcToken(pc.token);
+      setPcState("saved");
+    }
   }, []);
+
+  const savePc = async () => {
+    if (!pcUrl.trim() || !pcToken.trim()) {
+      toast("URL + token both needed", "error");
+      return;
+    }
+    setPc({ url: pcUrl.trim(), token: pcToken.trim() });
+    setBusy("pc");
+    const st = await pcStatus();
+    setBusy(null);
+    if (st.ok) {
+      setPcState("online");
+      toast(`PC Agent online ✅ (Node ${st.node})`, "ok");
+    } else {
+      setPcState("saved-offline");
+      toast(`Saved — but unreachable: ${st.error}. Is "node server.mjs --tunnel" running?`, "error");
+    }
+  };
+
+  const testPc = async () => {
+    setBusy("pctest");
+    const st = await pcStatus();
+    setBusy(null);
+    if (st.ok) {
+      setPcState("online");
+      toast(`PC Agent online ✅ · ffmpeg ${st.ffmpeg ? "✅" : "❌"} · hyperframes ${st.hyperframes ? "✅" : "❌"}`, "ok");
+    } else {
+      setPcState("saved-offline");
+      toast(`Unreachable: ${st.error}`, "error");
+    }
+  };
+
+  const removePc = () => {
+    clearPc();
+    setPcUrl("");
+    setPcToken("");
+    setPcState("");
+    toast("PC Agent removed", "ok");
+  };
 
   const applyTheme = (t: "dark" | "light") => {
     setTheme(t);
@@ -113,6 +162,49 @@ export default function SettingsPage() {
             icon={<IconSun size={20} />}
             label="Light"
           />
+        </div>
+      </section>
+
+      {/* PC agent */}
+      <section className="card p-5 mb-4">
+        <h2 className="font-bold mb-1">🖥️ PC Agent</h2>
+        <p className="text-xs muted mb-3">
+          Your computer runs the agent (<code>node server.mjs --tunnel</code>) — big video edits + HyperFrames
+          render happen there. Paste the public URL + token it prints.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2 max-w-xl">
+          <input
+            className="flex-1 rounded-xl px-3 py-2 text-sm outline-none"
+            style={{ background: "var(--bg2)", border: "1px solid var(--border)" }}
+            placeholder="https://….trycloudflare.com"
+            value={pcUrl}
+            onChange={(e) => setPcUrl(e.target.value)}
+          />
+          <input
+            className="flex-1 rounded-xl px-3 py-2 text-sm outline-none font-mono"
+            style={{ background: "var(--bg2)", border: "1px solid var(--border)" }}
+            placeholder="token (token.txt)"
+            value={pcToken}
+            onChange={(e) => setPcToken(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 mt-3">
+          <button className="btn btn-primary" onClick={savePc} disabled={busy === "pc"}>
+            {busy === "pc" ? "Checking…" : "Save & test"}
+          </button>
+          <button className="btn" onClick={testPc} disabled={busy === "pctest"}>
+            {busy === "pctest" ? "Testing…" : "Test"}
+          </button>
+          {pcState && (
+            <span className="chip">
+              {pcState === "online" ? "🟢 online" : pcState === "saved-offline" ? "🟡 saved (offline)" : "⚪ saved"}
+            </span>
+          )}
+          {pcState && (
+            <button className="btn btn-ghost text-xs" onClick={removePc}>
+              Remove
+            </button>
+          )}
         </div>
       </section>
 

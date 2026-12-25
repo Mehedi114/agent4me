@@ -158,6 +158,29 @@ export const TOOL_CATALOG: (ToolDef & { label: string; emoji: string })[] = [
       required: ["input"],
     },
   },
+  {
+    name: "video_render",
+    label: "Render video",
+    emoji: "🎬",
+    local: true,
+    description:
+      "Render an HTML composition to MP4 with HyperFrames on the user's connected PC (1920x1080, 30fps). " +
+      "args.files = map of project paths to content, at least index.html (e.g. {'index.html': '<html>...', 'compositions/scene.html': '...'}). " +
+      "HyperFrames contract: root element carries data-duration (seconds, video length); every timed element has class=\"clip\", data-start and data-duration (seconds); " +
+      "one paused GSAP timeline per composition registered as window.__timelines[\"<data-composition-id>\"] = tl; no Date.now(), no unseeded Math.random(), no network/timers/repeat:-1; " +
+      "media/fonts under assets/ (relative paths); styles/markup/scripts of scenes live inside <template> in compositions/*.html with the root styled as #root. " +
+      "Requires the PC Agent (Settings → PC Agent).",
+    parameters: {
+      type: "object",
+      properties: {
+        files: {
+          type: "object",
+          description: "Project files: { 'index.html': '...', 'compositions/scene.html': '...' }",
+        },
+      },
+      required: ["files"],
+    },
+  },
 ];
 
 /** True when the tool must run on the client (browser / phone), not the server. */
@@ -285,6 +308,7 @@ export async function executeTool(name: string, rawInput?: string): Promise<stri
     case "video_join":
     case "video_extract_audio":
     case "video_to_gif":
+    case "video_render":
       throw new Error("This tool runs in the user's browser / device, not on the server.");
     case "get_current_time": {
       const now = new Date();

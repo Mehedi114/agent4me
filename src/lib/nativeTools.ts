@@ -56,6 +56,50 @@ async function browserFetch(url: string): Promise<string> {
 /** Execute one tool call on the device / in the browser. Returns the result string. */
 export async function runLocalTool(name: string, rawArgs?: string, callId = ""): Promise<string> {
   if (name.startsWith("video_")) {
+    // 1) PC Agent preferred — real FFmpeg (2 GB), HyperFrames render
+    const { getPc, pcExecute, pcUpload } = await import("./pcAgent");
+    const pc = getPc();
+    if (pc || name === "video_render") {
+      if (!pc)
+        throw new Error("video_render needs the PC Agent — run it on your PC (node server.mjs --tunnel) and save URL + token in Settings → PC Agent");
+      try {
+        let args2: any = {};
+        try {
+          args2 = rawArgs ? JSON.parse(rawArgs) : {};
+        } catch {
+          args2 = {};
+        }
+        // attached files → upload to the PC first, use returned ids
+        const { getAttached, registerOutput } = await import("./videoTools");
+        const resolveOne = async (v: string): Promise<string> => {
+          const f = getAttached(v);
+          if (!f) return v;
+          return pcUpload(f);
+        };
+        if (Array.isArray(args2.inputs)) {
+          args2.inputs = await Promise.all(args2.inputs.map((x: unknown) => resolveOne(String(x))));
+        } else if (typeof args2.input === "string") {
+          args2.input = await resolveOne(args2.input);
+        }
+        const res = await pcExecute(name, args2);
+        if (res.kind === "file") {
+          registerOutput(callId, res.blob, res.filename);
+          return JSON.stringify({
+            ok: true,
+            output: res.filename,
+            size: res.blob.size,
+            note: res.note,
+            via: "pc",
+          });
+        }
+        return res.text;
+      } catch (e) {
+        if (name === "video_render") throw e; // no browser fallback for render
+        // otherwise fall through to in-browser ffmpeg.wasm
+        console.warn("PC agent unreachable, using browser ffmpeg:", e);
+      }
+    }
+    // 2) browser fallback (ffmpeg.wasm)
     const { runVideoTool } = await import("./videoTools");
     return runVideoTool(name, rawArgs, callId);
   }
