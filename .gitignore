@@ -34,3 +34,4 @@ next-env.d.ts
 
 # admin panel local storage
 admin/.data.json
+public/ffmpeg/

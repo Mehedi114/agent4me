@@ -81,7 +81,89 @@ export const TOOL_CATALOG: (ToolDef & { label: string; emoji: string })[] = [
       required: ["path", "content"],
     },
   },
+  {
+    name: "video_info",
+    label: "Video info",
+    emoji: "ℹ️",
+    local: true,
+    description:
+      "Inspect a video: duration, streams and format. Input = an attached video file name or a direct media URL.",
+    parameters: {
+      type: "object",
+      properties: { input: { type: "string", description: "Attached file name or http(s) media URL" } },
+      required: ["input"],
+    },
+  },
+  {
+    name: "video_trim",
+    label: "Trim video",
+    emoji: "✂️",
+    local: true,
+    description:
+      "Cut a section out of a video (seconds, e.g. start 2.5 end 8). Runs in the user's browser; the result is a download link. Input max 100 MB.",
+    parameters: {
+      type: "object",
+      properties: {
+        input: { type: "string", description: "Attached file name or http(s) media URL" },
+        start: { type: "number", description: "Start seconds" },
+        end: { type: "number", description: "End seconds" },
+      },
+      required: ["input", "start", "end"],
+    },
+  },
+  {
+    name: "video_join",
+    label: "Join videos",
+    emoji: "🔗",
+    local: true,
+    description:
+      "Concatenate 2-4 videos (same format works best) into one. Runs in the user's browser; result is a download link.",
+    parameters: {
+      type: "object",
+      properties: {
+        inputs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Attached file names or URLs, in order (2-4)",
+        },
+      },
+      required: ["inputs"],
+    },
+  },
+  {
+    name: "video_extract_audio",
+    label: "Extract audio",
+    emoji: "🎵",
+    local: true,
+    description: "Pull the audio track out of a video as an .m4a file. Browser-side; returns a download link.",
+    parameters: {
+      type: "object",
+      properties: { input: { type: "string", description: "Attached file name or http(s) media URL" } },
+      required: ["input"],
+    },
+  },
+  {
+    name: "video_to_gif",
+    label: "Video → GIF",
+    emoji: "🎞️",
+    local: true,
+    description: "Convert a short video clip to GIF (480px wide, 12 fps). Browser-side; returns a download link.",
+    parameters: {
+      type: "object",
+      properties: {
+        input: { type: "string", description: "Attached file name or http(s) media URL" },
+        start: { type: "number", description: "Optional start seconds" },
+        end: { type: "number", description: "Optional end seconds" },
+      },
+      required: ["input"],
+    },
+  },
 ];
+
+/** True when the tool must run on the client (browser / phone), not the server. */
+export function isLocalTool(name: string): boolean {
+  return TOOL_CATALOG.some((t) => t.name === name && t.local);
+}
 
 export function toolsByName(names: string[]): ToolDef[] {
   return TOOL_CATALOG.filter((t) => names.includes(t.name));
@@ -198,7 +280,12 @@ export async function executeTool(name: string, rawInput?: string): Promise<stri
     case "list_files":
     case "read_file":
     case "write_file":
-      throw new Error("This tool runs on the user's device inside the Android app, not on the server.");
+    case "video_info":
+    case "video_trim":
+    case "video_join":
+    case "video_extract_audio":
+    case "video_to_gif":
+      throw new Error("This tool runs in the user's browser / device, not on the server.");
     case "get_current_time": {
       const now = new Date();
       return JSON.stringify(

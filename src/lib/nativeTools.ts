@@ -54,7 +54,11 @@ async function browserFetch(url: string): Promise<string> {
 }
 
 /** Execute one tool call on the device / in the browser. Returns the result string. */
-export async function runLocalTool(name: string, rawArgs?: string): Promise<string> {
+export async function runLocalTool(name: string, rawArgs?: string, callId = ""): Promise<string> {
+  if (name.startsWith("video_")) {
+    const { runVideoTool } = await import("./videoTools");
+    return runVideoTool(name, rawArgs, callId);
+  }
   let args: any = {};
   try {
     args = rawArgs ? JSON.parse(rawArgs) : {};

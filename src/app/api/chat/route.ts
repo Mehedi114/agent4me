@@ -11,7 +11,7 @@ import {
   touchConversation,
   uid,
 } from "@/lib/store";
-import { toolsByName, executeTool } from "@/lib/tools";
+import { toolsByName, executeTool, isLocalTool } from "@/lib/tools";
 import { streamLLM, type ChatMsg } from "@/lib/llm";
 import { adminKeys, entryFrom } from "@/lib/adminKeys";
 import { envEntry } from "@/lib/envKeys";
@@ -205,21 +205,16 @@ export async function POST(req: Request) {
 
           if (!pending.length) break;
 
-          // --- native-app mode: hand the tool calls to the client (it runs
-          // them on the device) and end this request; the client appends the
-          // results and re-posts to continue the loop.
-          if (body.clientTools) {
-            send({ type: "tool_calls", calls: pending });
-            send({
-              type: "done",
-              tokens: tokens || undefined,
-              latencyMs: Date.now() - startedAt,
-              model: modelName,
-              provider: prov.id,
-              needsTool: true,
-            });
-            return; // finally{} closes the stream
-          }
+          // --- tool routing -------------------------------------------------
+          // clientTools mode (native app / browser video tools): server-able
+          // calls run here and stream back with ids; device/browser calls are
+          // handed to the client, which executes them and re-posts the full
+          // turn (hand-back rounds persist nothing — no duplicates).
+          const split = !!body.clientTools;
+          const serverCalls = split ? pending.filter((c) => !isLocalTool(c.name)) : pending;
+          const clientCalls = split ? pending.filter((c) => isLocalTool(c.name)) : [];
+          const handBack = clientCalls.length > 0;
+          const persistRound = persist && !handBack;
 
           // record the assistant turn that requested tools
           const assistantMsgId = uid();
@@ -232,7 +227,7 @@ export async function POST(req: Request) {
               function: { name: tc.name, arguments: tc.args },
             })),
           });
-          if (persist)
+          if (persistRound)
             saveMessages([
               {
                 id: assistantMsgId,
@@ -245,8 +240,8 @@ export async function POST(req: Request) {
               },
             ]);
 
-          for (const call of pending) {
-            send({ type: "tool", name: call.name, status: "start", input: call.args });
+          for (const call of serverCalls) {
+            send({ type: "tool", id: call.id, name: call.name, status: "start", input: call.args });
             let result: string;
             let st: RunStep["status"] = "done";
             try {
@@ -256,9 +251,9 @@ export async function POST(req: Request) {
               st = "error";
             }
             steps.push({ tool: call.name, status: st, input: call.args?.slice(0, 200), result: result.slice(0, 500) });
-            send({ type: "tool", name: call.name, status: st, result: result.slice(0, 500) });
+            send({ type: "tool", id: call.id, name: call.name, status: st, result });
             work.push({ role: "tool", content: result, tool_call_id: call.id });
-            if (persist)
+            if (persistRound)
               saveMessages([
                 {
                   id: uid(),
@@ -269,6 +264,19 @@ export async function POST(req: Request) {
                   createdAt: new Date().toISOString(),
                 },
               ]);
+          }
+
+          if (handBack) {
+            send({ type: "tool_calls", calls: clientCalls });
+            send({
+              type: "done",
+              tokens: tokens || undefined,
+              latencyMs: Date.now() - startedAt,
+              model: modelName,
+              provider: prov.id,
+              needsTool: true,
+            });
+            return; // finally{} closes the stream
           }
         }
 

@@ -4,6 +4,7 @@ import { Suspense, memo, useCallback, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatMessage } from "@/lib/format";
 import { isNativeApp, runLocalTool } from "@/lib/nativeTools";
+import { registerVideoFiles, videoOutputFor, clearVideoOutputs } from "@/lib/videoTools";
 import { toast } from "@/components/Toast";
 import {
   IconCheck,
@@ -49,10 +50,13 @@ interface LiveStep {
   status: "start" | "done" | "error";
   input?: string;
   result?: string;
+  downloadUrl?: string;
+  downloadName?: string;
 }
 
 const ALL_TOOLS = ["get_current_time", "calculate", "fetch_page"];
 const LOCAL_TOOLS = ["list_files", "read_file", "write_file"];
+const VIDEO_TOOLS = ["video_info", "video_trim", "video_join", "video_extract_audio", "video_to_gif"];
 
 const TOOL_EMOJI: Record<string, string> = {
   get_current_time: "🕒",
@@ -74,6 +78,27 @@ function ChatInner() {
   const [steps, setSteps] = useState<LiveStep[]>([]);
   const [drawer, setDrawer] = useState(false);
   const [toolsOn, setToolsOn] = useState(true);
+  const [attached, setAttached] = useState<{ name: string; file: File }[]>([]);
+  const attachedRef = useRef<{ name: string; file: File }[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const addFiles = (files: FileList | null) => {
+    if (!files?.length) return;
+    const next = [...attachedRef.current];
+    for (const f of Array.from(files)) {
+      if (!f.type.startsWith("video/")) continue;
+      if (next.some((x) => x.name === f.name)) continue;
+      if (next.length >= 4) break;
+      next.push({ name: f.name, file: f });
+    }
+    attachedRef.current = next;
+    setAttached(next);
+  };
+  const removeFile = (name: string) => {
+    const next = attachedRef.current.filter((x) => x.name !== name);
+    attachedRef.current = next;
+    setAttached(next);
+  };
   const [agent, setAgent] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [agentList, setAgentList] = useState<any[]>([]);
@@ -154,6 +179,9 @@ function ChatInner() {
     setSteps([]);
     setAgent(null);
     setDrawer(false);
+    attachedRef.current = [];
+    setAttached([]);
+    clearVideoOutputs();
     setTimeout(() => taRef.current?.focus(), 50);
   };
 
@@ -245,10 +273,21 @@ function ChatInner() {
       // client-generated id keeps browser history and the server in sync
       const convId = activeId ?? crypto.randomUUID();
 
+      // fold attached videos into the message so the model knows their names
+      const files = attachedRef.current;
+      let finalContent = content;
+      if (files.length) {
+        finalContent +=
+          "\n\n" + files.map((f) => `[attached video: ${f.name} — ${Math.round(f.file.size / 1e6)} MB]`).join("\n");
+        registerVideoFiles(files);
+        attachedRef.current = [];
+        setAttached([]);
+      }
+
       const userMsg: UIMessage = {
         id: crypto.randomUUID(),
         role: "user",
-        content,
+        content: finalContent,
         createdAt: new Date().toISOString(),
       };
       const history = [...messages.filter((m) => m.role !== "system"), userMsg];
@@ -269,9 +308,7 @@ function ChatInner() {
       const baseTools = resolved?.tools?.length ? resolved.tools : ALL_TOOLS;
       const toolList = !toolsOn
         ? []
-        : native
-          ? [...new Set([...baseTools, ...LOCAL_TOOLS])]
-          : baseTools;
+        : [...new Set([...baseTools, ...VIDEO_TOOLS, ...(native ? LOCAL_TOOLS : [])])];
       let work = history;
 
       try {
@@ -281,6 +318,7 @@ function ChatInner() {
         let roundLatency: number | undefined;
         let needsTool = false;
         const calls: { id: string; name: string; args: string }[] = [];
+        const serverToolMsgs: { id: string; name: string; args: string; result: string }[] = [];
 
         const res = await fetch("/api/chat", {
           method: "POST",
@@ -289,7 +327,7 @@ function ChatInner() {
             conversationId: convId,
             agentId: resolved?.id,
             tools: toolList,
-            clientTools: native || undefined,
+            clientTools: true,
             messages: work.map((m) => ({
               id: m.id,
               role: m.role,
@@ -311,6 +349,14 @@ function ChatInner() {
               prev.map((m) => (m.id === asstId ? { ...m, content: m.content + ev.text } : m))
             );
           } else if (ev.type === "tool") {
+            if (ev.id && ev.status !== "start") {
+              serverToolMsgs.push({
+                id: ev.id,
+                name: ev.name,
+                args: ev.input ?? "{}",
+                result: ev.result ?? "",
+              });
+            }
             setSteps((prev) => {
               const i = prev.findIndex((s) => s.name === ev.name && s.status === "start");
               if (ev.status === "start") return [...prev, { name: ev.name, status: "start", input: ev.input }];
@@ -342,7 +388,11 @@ function ChatInner() {
 
         if (!(needsTool && calls.length)) break;
 
-        // persist the assistant tool-call turn + run each tool on-device
+        // rebuild the full turn: server-run results (from events) + on-device results
+        const allCalls = [
+          ...serverToolMsgs.map((t) => ({ id: t.id, name: t.name, args: t.args })),
+          ...calls,
+        ];
         work = [
           ...work,
           {
@@ -351,23 +401,42 @@ function ChatInner() {
             content: acc,
             model: roundModel,
             latencyMs: roundLatency,
-            toolCalls: calls,
+            toolCalls: allCalls,
             createdAt: new Date().toISOString(),
           } as UIMessage,
         ];
+        for (const t of serverToolMsgs) {
+          work = [
+            ...work,
+            {
+              id: crypto.randomUUID(),
+              role: "tool",
+              content: t.result,
+              toolCallId: t.id,
+              createdAt: new Date().toISOString(),
+            } as UIMessage,
+          ];
+        }
         for (const call of calls) {
           setSteps((prev) => [...prev, { name: call.name, status: "start", input: call.args }]);
           let result: string;
           try {
-            result = await runLocalTool(call.name, call.args);
+            result = await runLocalTool(call.name, call.args, call.id);
           } catch (err: any) {
             result = `error: ${err?.message ?? err}`;
           }
           const rr = result;
+          const out = videoOutputFor(call.id);
           setSteps((prev) =>
             prev.map((st) =>
               st.name === call.name && st.status === "start"
-                ? { ...st, status: "done" as const, result: rr.slice(0, 500) }
+                ? {
+                    ...st,
+                    status: "done" as const,
+                    result: rr.slice(0, 500),
+                    downloadUrl: out?.url,
+                    downloadName: out?.filename,
+                  }
                 : st
             )
           );
@@ -474,7 +543,11 @@ function ChatInner() {
 
   const activeConv = conversations.find((c) => c.id === activeId);
 
-  const toolCount = toolsOn ? (agent?.tools?.length ? agent.tools.length : ALL_TOOLS.length) : 0;
+  const toolCount = toolsOn
+    ? (agent?.tools?.length ? agent.tools.length : ALL_TOOLS.length) +
+      VIDEO_TOOLS.length +
+      (isNativeApp() ? LOCAL_TOOLS.length : 0)
+    : 0;
 
   const empty = messages.length === 0 && !loading;
 
@@ -490,6 +563,23 @@ function ChatInner() {
           <button className="chip hover:text-fg" onClick={() => router.push("/agents")}>
             edit agent →
           </button>
+        </div>
+      )}
+      {attached.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2">
+          {attached.map((f) => (
+            <span key={f.name} className="chip">
+              🎬 {f.name.length > 26 ? f.name.slice(0, 24) + "…" : f.name}
+              <button
+                type="button"
+                className="ml-1.5 hover:text-fg"
+                onClick={() => removeFile(f.name)}
+                aria-label="Remove attachment"
+              >
+                ✕
+              </button>
+            </span>
+          ))}
         </div>
       )}
       <div className="relative">
@@ -576,6 +666,25 @@ function ChatInner() {
           aria-pressed={toolsOn}
         >
           <span className="text-base leading-none">{toolsOn ? "🧰" : "🧰🚫"}</span>
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="video/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          className={`btn btn-ghost btn-icon shrink-0 ${attached.length ? "" : "opacity-60"}`}
+          onClick={() => fileRef.current?.click()}
+          title="Attach video"
+        >
+          <span className="text-base leading-none">📎</span>
         </button>
         <textarea
           ref={taRef}
@@ -969,6 +1078,15 @@ const ToolStep = memo(function ToolStep({ step, live }: { step: LiveStep; live: 
         <pre className="text-[10.5px] muted font-mono whitespace-pre-wrap break-all max-h-24 overflow-y-auto scroll-thin bg-transparent p-0 border-none">
           {step.result.length > 400 ? step.result.slice(0, 400) + "…" : step.result}
         </pre>
+      )}
+      {step.downloadUrl && (
+        <a
+          href={step.downloadUrl}
+          download={step.downloadName || "output"}
+          className="btn btn-sm btn-primary mt-0.5 self-start"
+        >
+          ⬇️ {step.downloadName || "Download"}
+        </a>
       )}
     </div>
   );

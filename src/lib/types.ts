@@ -111,7 +111,7 @@ export interface DB {
 export type StreamEvent =
   | { type: "meta"; conversationId: string; runId: string }
   | { type: "delta"; text: string }
-  | { type: "tool"; name: string; status: ToolStatus; input?: string; result?: string }
+  | { type: "tool"; id?: string; name: string; status: ToolStatus; input?: string; result?: string }
   | { type: "tool_calls"; calls: ToolCallRec[] }
   | { type: "done"; tokens?: number; latencyMs: number; model: string; provider: string; needsTool?: boolean }
   | { type: "error"; message: string };
