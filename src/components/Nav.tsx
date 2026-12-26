@@ -8,18 +8,21 @@ import {
   IconBot,
   IconChat,
   IconMoon,
+  IconModels,
   IconSettings,
   IconSun,
 } from "./icons";
 
 const DESKTOP_ITEMS = [
   { href: "/chat", label: "Chat", icon: IconChat },
+  { href: "/models", label: "Models", icon: IconModels },
   { href: "/agents", label: "Agents", icon: IconBot },
   { href: "/activity", label: "Activity", icon: IconActivity },
 ];
 
 const TAB_ITEMS = [
   { href: "/chat", label: "Chat", icon: IconChat },
+  { href: "/models", label: "Models", icon: IconModels },
   { href: "/agents", label: "Agents", icon: IconBot },
   { href: "/activity", label: "Activity", icon: IconActivity },
   { href: "/settings", label: "Settings", icon: IconSettings },
@@ -27,6 +30,7 @@ const TAB_ITEMS = [
 
 const TITLES: Record<string, string> = {
   "/chat": "Chat",
+  "/models": "Models & APIs",
   "/agents": "Agents",
   "/activity": "Activity",
   "/settings": "Settings",
@@ -127,7 +131,7 @@ export default function Nav() {
         className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-line"
         style={{ background: "var(--bg)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <div className="grid grid-cols-4 h-16">
+        <div className="grid grid-cols-5 h-16">
           {TAB_ITEMS.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             return (

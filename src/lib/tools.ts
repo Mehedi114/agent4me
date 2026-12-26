@@ -39,6 +39,135 @@ export const TOOL_CATALOG: (ToolDef & { label: string; emoji: string })[] = [
     },
   },
   {
+    name: "image_generate",
+    label: "Generate image",
+    emoji: "🎨",
+    description:
+      "Generate one to four images from a text prompt. Uses FreeLLMAPI when its key is configured, otherwise Pollinations (keyed or free keyless, rate-limited). Returns image URLs and shows the image on the tool card. args: prompt, optional provider (freellmapi or pollinations), model, size (for example 1024x1024), n (1-4).",
+    parameters: {
+      type: "object",
+      properties: {
+        prompt: { type: "string", description: "Detailed image prompt" },
+        provider: { type: "string", enum: ["freellmapi", "pollinations"] },
+        model: { type: "string", description: "Optional image model id; auto for FreeLLMAPI" },
+        size: { type: "string", description: "Width x height, e.g. 1024x1024" },
+        n: { type: "number", description: "Number of images, 1-4" },
+      },
+      required: ["prompt"],
+    },
+  },
+  {
+    name: "tavily_search",
+    label: "Tavily web search",
+    emoji: "🔎",
+    description:
+      "Search the live web with Tavily and return cited results plus an optional answer. Uses the Tavily key from the admin panel when configured; keyless fair-use access is attempted otherwise.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search query" },
+        max_results: { type: "number", description: "Results to return, 1-20 (default 5)" },
+        search_depth: { type: "string", enum: ["basic", "advanced", "fast", "ultra-fast"] },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "tavily_extract",
+    label: "Tavily page extract",
+    emoji: "📄",
+    description: "Extract readable page content from one to ten URLs with Tavily.",
+    parameters: {
+      type: "object",
+      properties: {
+        urls: { type: "array", items: { type: "string" }, description: "HTTP(S) page URLs" },
+        url: { type: "string", description: "A single page URL (alternative to urls)" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "apify_run_actor",
+    label: "Run Apify Actor",
+    emoji: "🕷️",
+    description:
+      "Run an Apify Actor by ID or username~name and optionally wait up to 60 seconds for its dataset. Uses the Apify token from the admin panel when configured; public actors can run anonymously.",
+    parameters: {
+      type: "object",
+      properties: {
+        actor: { type: "string", description: "Actor ID or username~actor-name" },
+        input: { type: "object", description: "Actor input JSON" },
+        wait: { type: "number", description: "Seconds to wait for completion, 0-60" },
+      },
+      required: ["actor"],
+    },
+  },
+  {
+    name: "apify_get_run",
+    label: "Apify run status",
+    emoji: "📊",
+    description: "Get the current status and metadata of an Apify Actor run by run ID.",
+    parameters: {
+      type: "object",
+      properties: { runId: { type: "string", description: "Apify Actor run ID" } },
+      required: ["runId"],
+    },
+  },
+  {
+    name: "apify_dataset",
+    label: "Apify dataset items",
+    emoji: "📦",
+    description: "Read up to 100 items from an Apify dataset by dataset ID.",
+    parameters: {
+      type: "object",
+      properties: { datasetId: { type: "string", description: "Apify dataset ID" } },
+      required: ["datasetId"],
+    },
+  },
+  {
+    name: "wikipedia_search",
+    label: "Wikipedia search",
+    emoji: "📚",
+    description: "Search Wikipedia without an API key and return matching article titles, snippets and URLs.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Wikipedia search query" },
+        lang: { type: "string", description: "Wikipedia language code, default en" },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "github_search",
+    label: "GitHub search",
+    emoji: "🐙",
+    description:
+      "Search GitHub repositories, issues or code. Uses the optional GitHub token from the admin panel; code search requires a token.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "GitHub search query" },
+        kind: { type: "string", enum: ["repositories", "issues", "code"], description: "Search type, default repositories" },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "news_search",
+    label: "News search",
+    emoji: "📰",
+    description: "Search current news articles with NewsAPI. Add the NewsAPI key in Models or the admin panel.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "News search query" },
+        pageSize: { type: "number", description: "Number of articles, 1-20" },
+      },
+      required: ["query"],
+    },
+  },
+  {
     name: "list_files",
     label: "List folder",
     emoji: "📁",

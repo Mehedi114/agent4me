@@ -23,6 +23,11 @@ const PROVIDERS = [
   { id: "mistral", label: "Mistral", color: "#ff7000" },
   { id: "xai", label: "xAI Grok", color: "#6b7280" },
   { id: "ollama", label: "Ollama (local)", color: "#9ca3af" },
+  { id: "pollinations", label: "Pollinations (images)", color: "#ec4899", keyUrl: "https://enter.pollinations.ai" },
+  { id: "tavily", label: "Tavily Search", color: "#f97316", keyUrl: "https://app.tavily.com" },
+  { id: "apify", label: "Apify Actors", color: "#8b5cf6", keyUrl: "https://console.apify.com/settings/integrations" },
+  { id: "github", label: "GitHub API", color: "#24292f", keyUrl: "https://github.com/settings/tokens" },
+  { id: "newsapi", label: "NewsAPI", color: "#0ea5e9", keyUrl: "https://newsapi.org/account" },
   { id: "demo", label: "Demo (offline)", color: "#0284c7" },
 ];
 
@@ -177,7 +182,7 @@ function providerCard(p){
       <div class="name">'+p.label+'</div>\
       <div class="status'+(p.configured?' on':'')+'">'+(p.configured?'saved':'empty')+'</div>\
     </div>\
-    <div class="hint">'+(p.hint?('key: '+p.hint):'')+'</div>\
+    <div class="hint">'+(p.hint?('key: '+p.hint):'')+(p.keyUrl?' · <a class="link" href="'+p.keyUrl+'" target="_blank" rel="noopener noreferrer">Get key ↗</a>':'')+'</div>\
     <input type="password" data-k="'+p.id+'" placeholder="'+(p.configured?'new key (keep current)':'paste API key')+'" autocomplete="off"/>\
     <input type="text" data-b="'+p.id+'" placeholder="base URL override (optional)" value="'+(p.baseUrl||'')+'" autocomplete="off"/>\
     <div class="row">\

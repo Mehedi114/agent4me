@@ -11,7 +11,8 @@ import {
   touchConversation,
   uid,
 } from "@/lib/store";
-import { toolsByName, executeTool, isLocalTool } from "@/lib/tools";
+import { toolsByName, isLocalTool } from "@/lib/tools";
+import { executeTool } from "@/lib/serverTools";
 import { streamLLM, type ChatMsg } from "@/lib/llm";
 import { adminKeys, entryFrom } from "@/lib/adminKeys";
 import { envEntry } from "@/lib/envKeys";
@@ -72,6 +73,9 @@ export async function POST(req: Request) {
           body.provider || agent?.provider || process.env.DEFAULT_PROVIDER
         );
         providerId = prov.id;
+        if (prov.chat === false) {
+          throw new Error(`${prov.label} is a tool integration, not a chat model. Choose a chat provider instead.`);
+        }
         kind = agent ? "agent" : "chat";
         agentName = agent?.name;
 

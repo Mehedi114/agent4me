@@ -82,5 +82,5 @@ http
   })
   .listen(PORT, "0.0.0.0", () => {
     console.log(`Agent4Me admin (local) → http://0.0.0.0:${PORT}`);
-    console.log(`password: ${env.ADMIN_PASSWORD} · chat key: ${env.ADMIN_API_KEY}`);
+    console.log("Set ADMIN_PASSWORD and ADMIN_API_KEY in the environment before starting.");
   });

@@ -17,6 +17,10 @@ export interface ProviderDef {
   headers?: Record<string, string>;
   /** native Anthropic Messages API instead of OpenAI-compatible */
   native?: "anthropic";
+  /** fetch the provider's live /models catalog instead of only the static list */
+  dynamicModels?: boolean;
+  /** false for API-key-only integrations that are tools, not chat models */
+  chat?: boolean;
   /** format shown in the key input placeholder */
   keyFormat?: string;
   /** where to get a key */
@@ -86,6 +90,7 @@ export const PROVIDERS: ProviderDef[] = [
     blurb: "One key for hundreds of models across every vendor.",
     color: "#6467f2",
     baseUrl: "https://openrouter.ai/api/v1",
+    dynamicModels: true,
     models: ["openai/gpt-4o", "anthropic/claude-sonnet-4.5", "google/gemini-2.5-pro", "deepseek/deepseek-chat"],
     auth: "bearer",
     keyFormat: "sk-or-…",
@@ -129,8 +134,9 @@ export const PROVIDERS: ProviderDef[] = [
     label: "FreeLLMAPI",
     blurb: "Local unified router — one key, 1000+ free models (use auto).",
     color: "#10b981",
-    baseUrl: "http://127.0.0.1:31415/v1",
-    models: ["auto", "auto:fast", "auto:smart", "gemini-2.5-flash", "gemini-flash-latest", "gpt-oss-120b"],
+    baseUrl: "http://127.0.0.1:3001/v1",
+    dynamicModels: true,
+    models: ["auto", "auto:fast", "auto:smart", "auto:cheap", "auto:reliable", "auto:balanced", "gemini-2.5-flash", "gemini-flash-latest", "gpt-oss-120b"],
     auth: "bearer",
     keyFormat: "freellmapi-…",
   },
@@ -144,6 +150,68 @@ export const PROVIDERS: ProviderDef[] = [
     keyless: true,
     auth: "none",
     keyFormat: "not required",
+  },
+  // Tool-only integrations. They have keys in the admin panel but never appear
+  // as chat models in the model picker.
+  {
+    id: "pollinations",
+    label: "Pollinations (images)",
+    blurb: "Free/keyed image generation through FLUX and other models.",
+    color: "#ec4899",
+    baseUrl: "https://gen.pollinations.ai/v1",
+    models: [],
+    chat: false,
+    auth: "bearer",
+    keyFormat: "sk-…",
+    keyUrl: "https://enter.pollinations.ai",
+  },
+  {
+    id: "tavily",
+    label: "Tavily Search",
+    blurb: "Real-time web search, extraction and research for agents.",
+    color: "#f97316",
+    baseUrl: "https://api.tavily.com",
+    models: [],
+    chat: false,
+    auth: "bearer",
+    keyFormat: "tvly-…",
+    keyUrl: "https://app.tavily.com",
+  },
+  {
+    id: "apify",
+    label: "Apify Actors",
+    blurb: "Run Apify Actors and read their datasets from the agent.",
+    color: "#8b5cf6",
+    baseUrl: "https://api.apify.com/v2",
+    models: [],
+    chat: false,
+    auth: "bearer",
+    keyFormat: "apify_api_…",
+    keyUrl: "https://console.apify.com/settings/integrations",
+  },
+  {
+    id: "github",
+    label: "GitHub API",
+    blurb: "Search repositories, issues and code with an optional GitHub token.",
+    color: "#24292f",
+    baseUrl: "https://api.github.com",
+    models: [],
+    chat: false,
+    auth: "bearer",
+    keyFormat: "github_pat_… / ghp_…",
+    keyUrl: "https://github.com/settings/tokens",
+  },
+  {
+    id: "newsapi",
+    label: "NewsAPI",
+    blurb: "Search current news articles with a NewsAPI key.",
+    color: "#0ea5e9",
+    baseUrl: "https://newsapi.org/v2",
+    models: [],
+    chat: false,
+    auth: "x-api-key",
+    keyFormat: "newsapi key",
+    keyUrl: "https://newsapi.org/account",
   },
 ];
 

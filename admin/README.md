@@ -48,3 +48,10 @@ DEFAULT_MODEL=gpt-4o
 | GET | `/api/keys` | session **or** `x-admin-key` | Full key map for the chat client |
 | PUT | `/api/keys/:id` | session only | Save a provider key |
 | DELETE | `/api/keys/:id` | session only | Remove a provider key |
+
+Additional tool integrations: `pollinations` (image generation), `tavily`
+(web search/extract), `apify` (Actor runs/datasets), `github` (repository and
+issue/code search), and `newsapi` (news search). Wikipedia search is keyless.
+FreeLLMAPI and
+OpenRouter model pickers load their live catalogs through the chat app; the
+keys remain here or in environment variables.

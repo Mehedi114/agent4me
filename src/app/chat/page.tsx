@@ -7,6 +7,7 @@ import { isNativeApp, runLocalTool } from "@/lib/nativeTools";
 import { registerVideoFiles, videoOutputFor, clearVideoOutputs } from "@/lib/videoTools";
 import { pcConfigured } from "@/lib/pcAgent";
 import { toast } from "@/components/Toast";
+import ModelPicker from "@/components/ModelPicker";
 import {
   IconCheck,
   IconChat,
@@ -55,7 +56,43 @@ interface LiveStep {
   downloadName?: string;
 }
 
-const ALL_TOOLS = ["get_current_time", "calculate", "fetch_page"];
+function safeImageUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (/^https?:\/\//i.test(value) || value.startsWith("/api/media/") || value.startsWith("data:image/")) return value;
+  return null;
+}
+
+function imageUrlFromResult(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const j = JSON.parse(raw);
+    return safeImageUrl(j?.imageUrl) || safeImageUrl(j?.images?.[0]?.url);
+  } catch {
+    return null;
+  }
+}
+
+function imagesFromMessages(messages: any[]): { url: string }[] {
+  const found: { url: string }[] = [];
+  for (const m of messages) {
+    const url = m?.role === "tool" ? imageUrlFromResult(m?.content) : null;
+    if (url && !found.some((x) => x.url === url)) found.push({ url });
+  }
+  return found;
+}
+
+const API_TOOLS = [
+  "image_generate",
+  "tavily_search",
+  "tavily_extract",
+  "apify_run_actor",
+  "apify_get_run",
+  "apify_dataset",
+  "wikipedia_search",
+  "github_search",
+  "news_search",
+];
+const ALL_TOOLS = ["get_current_time", "calculate", "fetch_page", ...API_TOOLS];
 const LOCAL_TOOLS = ["list_files", "read_file", "write_file"];
 const VIDEO_TOOLS = ["video_info", "video_trim", "video_join", "video_extract_audio", "video_to_gif"];
 
@@ -63,6 +100,15 @@ const TOOL_EMOJI: Record<string, string> = {
   get_current_time: "🕒",
   calculate: "🧮",
   fetch_page: "🌐",
+  image_generate: "🎨",
+  tavily_search: "🔎",
+  tavily_extract: "📄",
+  apify_run_actor: "🕷️",
+  apify_get_run: "📊",
+  apify_dataset: "📦",
+  wikipedia_search: "📚",
+  github_search: "🐙",
+  news_search: "📰",
 };
 
 /* --------------------------------- page --------------------------------- */
@@ -75,8 +121,11 @@ function ChatInner() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [input, setInput] = useState("");
+  const [model, setModel] = useState<string | undefined>(undefined);
+  const [provider, setProvider] = useState<string | undefined>(undefined);
   const [streaming, setStreaming] = useState(false);
   const [steps, setSteps] = useState<LiveStep[]>([]);
+  const [generatedImages, setGeneratedImages] = useState<{ url: string }[]>([]);
   const [drawer, setDrawer] = useState(false);
   const [toolsOn, setToolsOn] = useState(true);
   const [attached, setAttached] = useState<{ name: string; file: File }[]>([]);
@@ -178,7 +227,10 @@ function ChatInner() {
     setActiveId(null);
     setMessages([]);
     setSteps([]);
+    setGeneratedImages([]);
     setAgent(null);
+    setModel(undefined);
+    setProvider(undefined);
     setDrawer(false);
     attachedRef.current = [];
     setAttached([]);
@@ -229,6 +281,11 @@ function ChatInner() {
       setActiveId(id);
       setAgent(null);
       setSteps([]);
+      setGeneratedImages(imagesFromMessages(msgs ?? []));
+      const metaModel = convMeta?.model || localMeta?.model || msgs?.find((m) => m.model)?.model;
+      const metaProvider = convMeta?.provider || localMeta?.provider;
+      if (metaModel) setModel(metaModel);
+      if (metaProvider) setProvider(metaProvider);
       setMessages((msgs ?? []) as unknown as UIMessage[]);
 
       const agentId = convMeta?.agentId ?? localMeta?.agentId;
@@ -312,6 +369,7 @@ function ChatInner() {
         : [
             ...new Set([
               ...baseTools,
+              ...API_TOOLS,
               ...VIDEO_TOOLS,
               ...(pcConfigured() ? ["video_render"] : []),
               ...(native ? LOCAL_TOOLS : []),
@@ -334,6 +392,8 @@ function ChatInner() {
           body: JSON.stringify({
             conversationId: convId,
             agentId: resolved?.id,
+            model: resolved ? undefined : model,
+            provider: resolved ? undefined : provider,
             tools: toolList,
             clientTools: true,
             messages: work.map((m) => ({
@@ -357,6 +417,10 @@ function ChatInner() {
               prev.map((m) => (m.id === asstId ? { ...m, content: m.content + ev.text } : m))
             );
           } else if (ev.type === "tool") {
+            const imageUrl = ev.status !== "start" ? imageUrlFromResult(ev.result) : null;
+            if (imageUrl) {
+              setGeneratedImages((prev) => (prev.some((x) => x.url === imageUrl) ? prev : [...prev, { url: imageUrl }]));
+            }
             if (ev.id && ev.status !== "start") {
               serverToolMsgs.push({
                 id: ev.id,
@@ -487,7 +551,7 @@ function ChatInner() {
         fetchConversations();
       }
     },
-    [input, streaming, messages, activeId, agent, agentList, toolsOn, fetchConversations]
+    [input, streaming, messages, activeId, agent, agentList, toolsOn, model, provider, fetchConversations]
   );
 
   const stop = () => abortRef.current?.abort();
@@ -551,8 +615,11 @@ function ChatInner() {
 
   const activeConv = conversations.find((c) => c.id === activeId);
 
+  const baseToolCount = agent?.tools?.length
+    ? new Set([...agent.tools, ...API_TOOLS]).size
+    : ALL_TOOLS.length;
   const toolCount = toolsOn
-    ? (agent?.tools?.length ? agent.tools.length : ALL_TOOLS.length) +
+    ? baseToolCount +
       VIDEO_TOOLS.length +
       (pcConfigured() ? 1 : 0) +
       (isNativeApp() ? LOCAL_TOOLS.length : 0)
@@ -842,6 +909,17 @@ function ChatInner() {
           )}
 
           <div className="ml-auto flex items-center gap-2">
+            {!agent && (
+              <ModelPicker
+                value={model || "demo-fast"}
+                provider={provider}
+                size="sm"
+                onChange={(m, p) => {
+                  setModel(m);
+                  setProvider(p);
+                }}
+              />
+            )}
             <button className="btn btn-sm" onClick={setNewChat}>
               <IconPlus size={15} /> New chat
             </button>
@@ -908,6 +986,29 @@ function ChatInner() {
                   <div className="flex flex-col gap-1.5 pl-1">
                     {steps.map((s, i) => (
                       <ToolStep key={`${s.name}-${i}`} step={s} live={streaming} />
+                    ))}
+                  </div>
+                )}
+
+                {generatedImages.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                    {generatedImages.map((image, i) => (
+                      <div key={`${image.url}-${i}`} className="card p-2 flex flex-col gap-2">
+                        <img
+                          src={image.url}
+                          alt={`Generated image ${i + 1}`}
+                          className="w-full max-h-96 object-contain rounded-lg bg-black/5"
+                        />
+                        <a
+                          href={image.url}
+                          download={`agent4me-image-${i + 1}`}
+                          target={image.url.startsWith("http") ? "_blank" : undefined}
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-primary self-start"
+                        >
+                          ⬇️ Download image
+                        </a>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -1062,6 +1163,7 @@ const MessageBubble = memo(function MessageBubble({ m, agent, streaming }: { m: 
 const ToolStep = memo(function ToolStep({ step, live }: { step: LiveStep; live: boolean }) {
   const emoji = TOOL_EMOJI[step.name] ?? "🔧";
   const running = step.status === "start" && live;
+  const imageUrl = imageUrlFromResult(step.result);
   return (
     <div
       className="rounded-xl px-3 py-2 text-xs border animate-fadeUp flex flex-col gap-1.5"
@@ -1083,10 +1185,21 @@ const ToolStep = memo(function ToolStep({ step, live }: { step: LiveStep; live: 
       {step.input && (
         <code className="text-[10.5px] muted truncate block font-mono">↳ {step.input}</code>
       )}
-      {step.result && (
+      {step.result && !imageUrl && (
         <pre className="text-[10.5px] muted font-mono whitespace-pre-wrap break-all max-h-24 overflow-y-auto scroll-thin bg-transparent p-0 border-none">
           {step.result.length > 400 ? step.result.slice(0, 400) + "…" : step.result}
         </pre>
+      )}
+      {imageUrl && (
+        <a
+          href={imageUrl}
+          download="agent4me-image"
+          target={imageUrl.startsWith("http") ? "_blank" : undefined}
+          rel="noopener noreferrer"
+          className="btn btn-sm btn-primary self-start"
+        >
+          🖼️ Open / download image
+        </a>
       )}
       {step.downloadUrl && (
         <a

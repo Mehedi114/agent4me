@@ -44,6 +44,8 @@ export async function GET() {
         baseUrl: def.baseUrl,
         models: def.models,
         keyless: def.keyless ?? false,
+        chat: def.chat !== false,
+        dynamicModels: Boolean(def.dynamicModels),
         keyFormat: def.keyFormat ?? "",
         keyUrl: def.keyUrl ?? "",
         configured: Boolean(rec) || adminHas || envHas,
