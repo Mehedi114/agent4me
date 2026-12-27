@@ -52,6 +52,7 @@ DEFAULT_MODEL=gpt-4o
 Additional tool integrations: `pollinations` (image generation), `tavily`
 (web search/extract), `apify` (Actor runs/datasets), `github` (repository and
 issue/code search), and `newsapi` (news search). Wikipedia search is keyless.
-FreeLLMAPI and
-OpenRouter model pickers load their live catalogs through the chat app; the
-keys remain here or in environment variables.
+FreeLLMAPI is discovery-only: its public monthly catalog loads through the chat app,
+and this panel has no FreeLLMAPI key card. OpenRouter model discovery loads
+through the chat app. Chat keys belong to the real providers and remain here
+or in environment variables.

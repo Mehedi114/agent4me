@@ -73,6 +73,9 @@ export async function POST(req: Request) {
           body.provider || agent?.provider || process.env.DEFAULT_PROVIDER
         );
         providerId = prov.id;
+        if (prov.discoveryOnly) {
+          throw new Error("FreeLLMAPI is model discovery only. Choose a model from its real provider.");
+        }
         if (prov.chat === false) {
           throw new Error(`${prov.label} is a tool integration, not a chat model. Choose a chat provider instead.`);
         }

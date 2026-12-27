@@ -6,10 +6,11 @@
  * Convention: provider id uppercased + _API_KEY
  *   openai     → OPENAI_API_KEY
  *   anthropic  → ANTHROPIC_API_KEY
- *   freellmapi → FREELLMAPI_API_KEY
+ *   FreeLLMAPI is discovery-only and deliberately has no environment key.
  * Optional base-URL override: <ID>_API_BASE_URL
  */
 export function envEntry(providerId: string): { key?: string; baseUrl?: string } | null {
+  if (providerId === "freellmapi") return null;
   const id = providerId.toUpperCase().replace(/-/g, "_");
   // Tolerated aliases: <ID>_API (e.g. GROQ_API) and GEMINI_API_KEY for google
   const key =

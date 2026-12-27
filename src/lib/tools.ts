@@ -43,13 +43,13 @@ export const TOOL_CATALOG: (ToolDef & { label: string; emoji: string })[] = [
     label: "Generate image",
     emoji: "🎨",
     description:
-      "Generate one to four images from a text prompt. Uses FreeLLMAPI when its key is configured, otherwise Pollinations (keyed or free keyless, rate-limited). Returns image URLs and shows the image on the tool card. args: prompt, optional provider (freellmapi or pollinations), model, size (for example 1024x1024), n (1-4).",
+      "Generate one to four images with Pollinations (keyed or free keyless, rate-limited). Returns image URLs and shows the image on the tool card. args: prompt, optional provider (pollinations), model, size (for example 1024x1024), n (1-4).",
     parameters: {
       type: "object",
       properties: {
         prompt: { type: "string", description: "Detailed image prompt" },
-        provider: { type: "string", enum: ["freellmapi", "pollinations"] },
-        model: { type: "string", description: "Optional image model id; auto for FreeLLMAPI" },
+        provider: { type: "string", enum: ["pollinations"] },
+        model: { type: "string", description: "Optional Pollinations image model id" },
         size: { type: "string", description: "Width x height, e.g. 1024x1024" },
         n: { type: "number", description: "Number of images, 1-4" },
       },

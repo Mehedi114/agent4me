@@ -1,8 +1,12 @@
 import { PROVIDER_MAP } from "./providers";
+import { getFreeCatalog, type FreeCatalogEntry } from "./freeCatalog";
 import { resolveProviderCredentials } from "./serverKeys";
 
 export interface DynamicCatalogResult {
   models: string[];
+  entries?: FreeCatalogEntry[];
+  version?: string;
+  generatedAt?: string;
   error?: string;
 }
 
@@ -29,6 +33,19 @@ export async function getDynamicModels(
 ): Promise<DynamicCatalogResult> {
   const def = PROVIDER_MAP[providerId];
   if (!def) return { models: [], error: `Unknown provider: ${providerId}` };
+
+  // FreeLLMAPI is a read-only public catalog, not a chat/key provider. Its
+  // monthly public feed needs no Authorization header or unified API key.
+  if (providerId === "freellmapi" && def.discoveryOnly) {
+    const catalog = await getFreeCatalog();
+    return {
+      models: [...new Set(catalog.entries.map((entry) => entry.modelId))],
+      entries: catalog.entries,
+      version: catalog.version,
+      generatedAt: catalog.generatedAt,
+      error: catalog.error,
+    };
+  }
   if (!def.dynamicModels) return { models: def.models };
 
   const credentials = await resolveProviderCredentials(providerId);
@@ -41,18 +58,9 @@ export async function getDynamicModels(
 
   const base = (credentials.baseUrl || def.baseUrl).replace(/\/+$/, "");
   const candidates = [base];
-  // The FreeLLMAPI docs moved from port 31415 to 3001. Try the other local
-  // port when the default is in use, while still honoring custom base URLs.
-  if (providerId === "freellmapi" && /127\.0\.0\.1|localhost/.test(base)) {
-    const other = base.includes(":3001") ? ":31415" : ":3001";
-    candidates.push(base.replace(/:\d+(\/v1)?$/, `${other}$1`));
-  }
-
-  const available = opts.available !== false;
   let lastError = "";
   for (const candidate of candidates) {
     const url = new URL(`${candidate}/models`);
-    if (providerId === "freellmapi" && available) url.searchParams.set("available", "true");
     try {
       const headers: Record<string, string> = { accept: "application/json" };
       if (credentials.key && def.auth === "bearer") headers.authorization = `Bearer ${credentials.key}`;

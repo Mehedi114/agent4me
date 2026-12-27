@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   const provider = url.searchParams.get("provider") || "freellmapi";
   const def = PROVIDER_MAP[provider];
   if (!def) return NextResponse.json({ error: `Unknown provider: ${provider}` }, { status: 400 });
-  if (def.chat === false) {
+  if (def.chat === false && !def.discoveryOnly) {
     return NextResponse.json({ error: `${def.label} is a tool integration, not a chat provider` }, { status: 400 });
   }
   try {
@@ -19,7 +19,16 @@ export async function GET(req: Request) {
       freeOnly: url.searchParams.get("free") === "true",
     });
     return NextResponse.json(
-      { provider, models: result.models, error: result.error, dynamic: Boolean(def.dynamicModels) },
+      {
+        provider,
+        models: result.models,
+        entries: result.entries,
+        version: result.version,
+        generatedAt: result.generatedAt,
+        discoveryOnly: Boolean(def.discoveryOnly),
+        error: result.error,
+        dynamic: Boolean(def.dynamicModels),
+      },
       { headers: { "cache-control": "no-store" } }
     );
   } catch (e: any) {

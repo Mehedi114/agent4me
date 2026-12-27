@@ -109,32 +109,6 @@ function normalizeImages(raw: any, model?: string): GeneratedImage[] {
   return images;
 }
 
-async function freeLlmImage(input: Record<string, any>): Promise<{ images: GeneratedImage[]; model?: string }> {
-  const credentials = await resolveProviderCredentials("freellmapi");
-  if (!credentials.key) throw new Error("FreeLLMAPI key is not configured");
-  const base = providerBase("freellmapi", credentials.baseUrl);
-  const body = {
-    model: String(input.model || "auto"),
-    prompt: requiredString(input.prompt, "prompt"),
-    size: String(input.size || "1024x1024"),
-    n: clampNumber(input.n, 1, 4, 1),
-    response_format: "url",
-  };
-  const raw = await fetchJson(
-    `${base}/images/generations`,
-    {
-      method: "POST",
-      headers: { ...bearerHeaders(credentials.key), "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120000),
-    },
-    "FreeLLMAPI image generation"
-  );
-  const images = normalizeImages(raw, String(raw?.model || body.model));
-  if (!images.length) throw new Error("FreeLLMAPI returned no image");
-  return { images, model: raw?.model || body.model };
-}
-
 function pollinationsKeylessImage(input: Record<string, any>): { images: GeneratedImage[]; model?: string; keyless: true } {
   const prompt = requiredString(input.prompt, "prompt");
   const [widthRaw, heightRaw] = String(input.size || "1024x1024").toLowerCase().split("x");
@@ -182,23 +156,11 @@ async function pollinationsImage(
 }
 
 async function generateImage(input: Record<string, any>): Promise<string> {
-  const requestedProvider = String(input.provider || "freellmapi").toLowerCase();
-  let lastError = "";
-
+  const requestedProvider = String(input.provider || "pollinations").toLowerCase();
   if (requestedProvider !== "pollinations") {
-    try {
-      const r = await freeLlmImage(input);
-      return result({
-        ok: true,
-        provider: "freellmapi",
-        imageUrl: r.images[0].url,
-        images: r.images,
-        model: r.model,
-      });
-    } catch (e: any) {
-      lastError = e?.message ?? String(e);
-    }
+    throw new Error("Image generation uses Pollinations. FreeLLMAPI is model discovery only.");
   }
+  let lastError = "";
 
   try {
     const r = await pollinationsImage(input);

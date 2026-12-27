@@ -13,7 +13,6 @@
  */
 
 const PROVIDERS = [
-  { id: "freellmapi", label: "FreeLLMAPI", color: "#10b981" },
   { id: "openai", label: "OpenAI", color: "#10a37f" },
   { id: "anthropic", label: "Anthropic", color: "#d97757" },
   { id: "google", label: "Google Gemini", color: "#4285f4" },
@@ -324,6 +323,8 @@ export default {
       const keys = await readKeys(env);
       const providers = {};
       for (const [id, rec] of Object.entries(keys)) {
+        // Never distribute a legacy unified FreeLLMAPI credential.
+        if (id === "freellmapi") continue;
         if (rec?.key) providers[id] = { key: rec.key, ...(rec.baseUrl ? { baseUrl: rec.baseUrl } : {}) };
       }
       // demo always usable by the chat client
@@ -337,6 +338,7 @@ export default {
       if (!(await authed(request, env) && (request.headers.get("x-admin-key") ? false : true)))
         return json({ error: "login required" }, 401);
       const id = putMatch[1];
+      if (id === "freellmapi") return json({ error: "FreeLLMAPI is discovery-only; use the real provider key" }, 400);
       if (!PROVIDERS.some((p) => p.id === id)) return json({ error: "unknown provider" }, 404);
       let body = {};
       try {

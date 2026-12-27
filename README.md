@@ -42,19 +42,15 @@ npm run dev        # http://localhost:3000
 
 Zero-config: the built-in **Demo** model works immediately.
 
-## 🆓 FreeLLMAPI (built-in)
+## 🔎 FreeLLMAPI model discovery (no key)
 
-Works with [FreeLLMAPI](https://freellmapi.co) — a local router with one key for 1000+ free models:
+Open **Models & APIs** → **FreeLLMAPI catalog** to browse the public monthly
+model catalog. Discovery reads `https://api.freellmapi.co/v1/latest` without a
+FreeLLMAPI key. It does not configure a unified router or send a unified key.
 
-1. Copy the **unified key** from FreeLLMAPI → Keys page
-2. Paste it in the **Admin panel** → FreeLLMAPI card; set Base URL:
-   `http://127.0.0.1:31415/v1` (desktop app) or `http://localhost:3001/v1` (server)
-3. Run the chat client **on the same PC** (or expose the router via a tunnel) and set:
-
-```env
-DEFAULT_PROVIDER=freellmapi
-DEFAULT_MODEL=auto        # auto:fast / auto:smart also work
-```
+To chat, choose the model's real provider card, click **Get key ↗**, then save
+that provider's key in the **Admin panel** or as an environment variable. The
+selected model is sent to that real provider, not through FreeLLMAPI.
 
 ## 🗄️ Storage
 

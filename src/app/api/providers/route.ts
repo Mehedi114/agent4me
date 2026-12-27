@@ -26,10 +26,11 @@ function publicView(p: ProviderKeyRecord) {
 
 export async function GET() {
   const records = listProviders();
+  const keyRecords = records.filter((r) => r.provider !== "freellmapi");
   const admin = await adminKeys();
-  const envKeys = anyEnvKey(PROVIDERS.map((d) => d.id));
+  const envKeys = anyEnvKey(PROVIDERS.filter((d) => !d.discoveryOnly).map((d) => d.id));
   return NextResponse.json({
-    keySource: records.length ? "local" : admin ? "admin" : envKeys ? "env" : null,
+    keySource: keyRecords.length ? "local" : admin ? "admin" : envKeys ? "env" : null,
     providers: PROVIDERS.map((def) => {
       const rec = records.find((r) => r.provider === def.id);
       const fromAdmin = entryFrom(admin, def.id);
@@ -45,17 +46,18 @@ export async function GET() {
         models: def.models,
         keyless: def.keyless ?? false,
         chat: def.chat !== false,
+        discoveryOnly: Boolean(def.discoveryOnly),
         dynamicModels: Boolean(def.dynamicModels),
         keyFormat: def.keyFormat ?? "",
         keyUrl: def.keyUrl ?? "",
-        configured: Boolean(rec) || adminHas || envHas,
-        enabled: rec?.enabled ?? (adminHas || envHas),
-        hint: rec?.hint ?? (adminHas ? "admin panel" : envHas ? "env" : ""),
+        configured: def.discoveryOnly ? false : Boolean(rec) || adminHas || envHas,
+        enabled: def.discoveryOnly ? true : rec?.enabled ?? (adminHas || envHas),
+        hint: def.discoveryOnly ? "" : rec?.hint ?? (adminHas ? "admin panel" : envHas ? "env" : ""),
         recordId: rec?.id ?? null,
         customBaseUrl: rec?.baseUrl ?? fromAdmin?.baseUrl ?? fromEnv?.baseUrl ?? "",
       };
     }),
-    saved: records.map(publicView),
+    saved: keyRecords.map(publicView),
   });
 }
 
@@ -69,6 +71,12 @@ export async function POST(req: Request) {
 
     const def = PROVIDER_MAP[providerId];
     if (!def) return NextResponse.json({ error: `Unknown provider "${providerId}"` }, { status: 400 });
+    if (def.discoveryOnly) {
+      return NextResponse.json(
+        { error: "FreeLLMAPI is discovery-only. Add the real provider's key instead." },
+        { status: 400 }
+      );
+    }
     if (!def.keyless && !apiKey.trim())
       return NextResponse.json({ error: "API key is required" }, { status: 400 });
 

@@ -12,6 +12,12 @@ export async function POST(req: Request) {
     const { provider: providerId } = await req.json();
     const def = PROVIDER_MAP[String(providerId)];
     if (!def) return NextResponse.json({ ok: false, message: "Unknown provider" }, { status: 400 });
+    if (def.discoveryOnly) {
+      return NextResponse.json({
+        ok: false,
+        message: "FreeLLMAPI is discovery-only. Test the real provider instead.",
+      });
+    }
 
     if (def.id === "demo") {
       return NextResponse.json({ ok: true, message: "Demo model is always ready ✅" });

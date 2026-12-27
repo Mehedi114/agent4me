@@ -14,6 +14,10 @@ export interface ProviderCredentials {
  * to a browser: it contains the decrypted secret.
  */
 export async function resolveProviderCredentials(providerId: string): Promise<ProviderCredentials> {
+  // FreeLLMAPI is discovery-only. Even an old local/admin/env value must not
+  // be used as a unified router credential; use the real provider instead.
+  if (providerId === "freellmapi") return { key: "", source: "none" };
+
   const local = listProviders().find((p) => p.provider === providerId && p.enabled);
   if (local) {
     return {

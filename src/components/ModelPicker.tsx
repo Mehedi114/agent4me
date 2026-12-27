@@ -15,6 +15,7 @@ export interface ProviderStatus {
   hint: string;
   chat?: boolean;
   dynamicModels?: boolean;
+  discoveryOnly?: boolean;
   dynamicError?: string;
 }
 
@@ -35,17 +36,59 @@ export default function ModelPicker({ value, provider, onChange, size = "md", al
 
   useEffect(() => {
     let alive = true;
+    type CatalogEntry = { provider: string | null; modelId: string };
+    type DynamicResult = { id: string; models: string[] | null; error?: string };
+    let catalogEntries: CatalogEntry[] = [];
+    let dynamicResults: DynamicResult[] = [];
+
+    const applyCatalogs = () => {
+      if (!alive) return;
+      const byId = new Map(dynamicResults.map((r) => [r.id, r]));
+      setStatuses((prev) =>
+        prev.map((s) => {
+          const r = byId.get(s.id);
+          const discovered = catalogEntries
+            .filter((entry) => entry.provider === s.id && entry.modelId)
+            .map((entry) => entry.modelId);
+          const baseModels = r && Array.isArray(r.models) ? r.models : s.models;
+          if (!r && discovered.length === 0) return s;
+          return {
+            ...s,
+            models: [...new Set([...baseModels, ...discovered])],
+            dynamicError: r ? r.error : s.dynamicError,
+          };
+        })
+      );
+    };
+
+    // Discovery and real-provider catalogs update independently: a slow public
+    // feed must not hold the rest of the model picker hostage.
+    (async () => {
+      try {
+        const r = await fetch("/api/models?provider=freellmapi", { cache: "no-store" });
+        const j = await r.json();
+        catalogEntries = Array.isArray(j.entries) ? (j.entries as CatalogEntry[]) : [];
+      } catch {
+        catalogEntries = [];
+      }
+      applyCatalogs();
+    })();
+
     fetch("/api/providers")
       .then((r) => r.json())
       .then(async (j) => {
         if (!alive || !Array.isArray(j.providers)) return;
-        // Tool-only integrations (Tavily, Apify, Pollinations) have keys in the
-        // admin panel but must not appear as chat models.
-        const initial = (j.providers as ProviderStatus[]).filter((s) => s.chat !== false);
+        // Tool-only integrations and the discovery-only catalog never appear
+        // as chat providers. Discovered entries are merged into their real
+        // provider below, so selecting a model uses that provider's own key.
+        const initial = (j.providers as ProviderStatus[]).filter(
+          (s) => s.chat !== false && !s.discoveryOnly
+        );
         setStatuses(initial);
+        applyCatalogs();
         const dynamic = initial.filter((s) => s.dynamicModels && (s.configured || s.keyless));
-        const results = await Promise.all(
-          dynamic.map(async (s) => {
+        dynamicResults = await Promise.all(
+          dynamic.map(async (s): Promise<DynamicResult> => {
             try {
               const free = s.id === "openrouter" ? "&free=true" : "";
               const r = await fetch(`/api/models?provider=${encodeURIComponent(s.id)}&available=true${free}`);
@@ -56,15 +99,7 @@ export default function ModelPicker({ value, provider, onChange, size = "md", al
             }
           })
         );
-        if (!alive) return;
-        const byId = new Map(results.map((r) => [r.id, r]));
-        setStatuses((prev) =>
-          prev.map((s) => {
-            const r = byId.get(s.id);
-            if (!r || !Array.isArray(r.models)) return r ? { ...s, dynamicError: r.error } : s;
-            return { ...s, models: r.models, dynamicError: r.error };
-          })
-        );
+        applyCatalogs();
       })
       .catch(() => {});
     return () => {

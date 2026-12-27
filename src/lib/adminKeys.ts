@@ -19,6 +19,8 @@ function normalize(raw: any): AdminKeys | null {
   const src = raw.providers && typeof raw.providers === "object" ? raw.providers : raw;
   const out: AdminKeys = {};
   for (const [provider, val] of Object.entries(src)) {
+    // FreeLLMAPI is discovery-only; never import a legacy unified key.
+    if (provider === "freellmapi") continue;
     if (typeof val === "string") out[provider] = { key: val };
     else if (val && typeof val === "object") out[provider] = val as { key?: string; baseUrl?: string };
   }

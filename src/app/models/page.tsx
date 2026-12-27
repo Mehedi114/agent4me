@@ -13,6 +13,7 @@ interface ProviderCard {
   keyless: boolean;
   chat: boolean;
   dynamicModels: boolean;
+  discoveryOnly: boolean;
   configured: boolean;
   enabled: boolean;
   hint: string;
@@ -21,8 +22,20 @@ interface ProviderCard {
   customBaseUrl: string;
 }
 
+interface CatalogEntry {
+  modelId: string;
+  displayName: string;
+  platform: string;
+  platformName: string;
+  provider: string | null;
+  keyUrl?: string;
+}
+
 export default function ModelsPage() {
   const [providers, setProviders] = useState<ProviderCard[]>([]);
+  const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
+  const [catalogError, setCatalogError] = useState("");
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [baseUrls, setBaseUrls] = useState<Record<string, string>>({});
@@ -46,6 +59,26 @@ export default function ModelsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/models?provider=freellmapi", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!alive) return;
+        setCatalog(Array.isArray(j.entries) ? j.entries : []);
+        setCatalogError(j.error || "");
+      })
+      .catch(() => {
+        if (alive) setCatalogError("Public catalog is unavailable");
+      })
+      .finally(() => {
+        if (alive) setCatalogLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const save = async (id: string) => {
     setBusy(id);
@@ -114,27 +147,33 @@ export default function ModelsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-bold">{p.label}</h2>
-                    {p.configured ? (
+                    {p.discoveryOnly ? (
+                      <span className="chip !py-0.5">discovery only</span>
+                    ) : p.configured ? (
                       <span className="chip chip-ok !py-0.5"><IconCheck size={11} /> {p.hint || "saved"}</span>
                     ) : p.keyless ? (
                       <span className="chip chip-ok !py-0.5">no key needed</span>
                     ) : (
                       <span className="chip !py-0.5">key needed</span>
                     )}
-                    {!p.chat && <span className="chip !py-0.5">tool API</span>}
+                    {!p.chat && !p.discoveryOnly && <span className="chip !py-0.5">tool API</span>}
                   </div>
                   <p className="text-xs muted mt-1 leading-relaxed">{p.blurb}</p>
                 </div>
               </div>
 
               <div className="text-[11px] muted">
-                {p.dynamicModels
-                  ? "Live model catalog loads in the chat model picker."
-                  : p.models.length
-                    ? `${p.models.length} built-in model${p.models.length === 1 ? "" : "s"} + custom IDs.`
-                    : "API key for the connected tool."}
+                {p.discoveryOnly
+                  ? "Public monthly catalog only — no FreeLLMAPI key. Use each real provider's key for chat."
+                  : p.dynamicModels
+                    ? "Live model catalog loads in the chat model picker."
+                    : p.models.length
+                      ? `${p.models.length} built-in model${p.models.length === 1 ? "" : "s"} + custom IDs.`
+                      : "API key for the connected tool."}
               </div>
 
+              {!p.discoveryOnly && (
+                <>
               <input
                 type="password"
                 className="input font-mono text-sm"
@@ -165,6 +204,39 @@ export default function ModelsPage() {
                   </button>
                 )}
               </div>
+                </>
+              )}
+              {p.discoveryOnly && (
+                <div className="flex flex-col gap-2">
+                  <div className="text-xs muted">
+                    {catalogLoading
+                      ? "Loading public catalog…"
+                      : catalogError
+                        ? catalogError
+                        : `${catalog.length} models discovered`}
+                  </div>
+                  <div className="max-h-64 overflow-y-auto scroll-thin flex flex-col gap-1 pr-1">
+                    {catalog.map((entry) => (
+                      <div key={`${entry.platform}:${entry.modelId}`} className="text-xs rounded-lg bg-surface2 px-2 py-1.5">
+                        <div className="font-semibold">{entry.displayName || entry.modelId}</div>
+                        <div className="muted flex items-center justify-between gap-2">
+                          <span className="truncate">{entry.platformName} · {entry.modelId}</span>
+                          {entry.keyUrl ? (
+                            <a href={entry.keyUrl} target="_blank" rel="noopener noreferrer" className="link shrink-0">
+                              Get {entry.provider} key ↗
+                            </a>
+                          ) : (
+                            <span className="shrink-0">provider key required</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <a href="https://freellmapi.co/models" target="_blank" rel="noopener noreferrer" className="btn btn-sm self-start">
+                    Public catalog ↗
+                  </a>
+                </div>
+              )}
             </section>
           ))}
         </div>

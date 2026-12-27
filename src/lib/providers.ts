@@ -21,6 +21,8 @@ export interface ProviderDef {
   dynamicModels?: boolean;
   /** false for API-key-only integrations that are tools, not chat models */
   chat?: boolean;
+  /** public model discovery only; never accept or use a unified router key */
+  discoveryOnly?: boolean;
   /** format shown in the key input placeholder */
   keyFormat?: string;
   /** where to get a key */
@@ -131,14 +133,16 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     id: "freellmapi",
-    label: "FreeLLMAPI",
-    blurb: "Local unified router — one key, 1000+ free models (use auto).",
+    label: "FreeLLMAPI catalog",
+    blurb: "Public monthly model discovery only. Add keys from the real model providers for chat.",
     color: "#10b981",
-    baseUrl: "http://127.0.0.1:3001/v1",
+    baseUrl: "https://api.freellmapi.co/v1",
     dynamicModels: true,
-    models: ["auto", "auto:fast", "auto:smart", "auto:cheap", "auto:reliable", "auto:balanced", "gemini-2.5-flash", "gemini-flash-latest", "gpt-oss-120b"],
-    auth: "bearer",
-    keyFormat: "freellmapi-…",
+    models: [],
+    chat: false,
+    discoveryOnly: true,
+    auth: "none",
+    keyFormat: "not required for discovery",
   },
   {
     id: "ollama",
