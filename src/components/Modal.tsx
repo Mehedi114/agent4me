@@ -43,7 +43,7 @@ export default function Modal({
         aria-modal="true"
         aria-label={title}
       >
-        <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3 sticky top-0 bg-bg2/95 backdrop-blur z-10 border-b border-line">
+        <div className="modal-header flex items-start justify-between gap-4 px-5 pt-5 pb-3 sticky top-0 backdrop-blur z-10 border-b border-line">
           <div>
             <h2 className="text-lg font-bold">{title}</h2>
             {subtitle && <p className="text-sm muted mt-0.5">{subtitle}</p>}

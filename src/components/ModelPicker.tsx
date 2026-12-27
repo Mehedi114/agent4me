@@ -148,7 +148,7 @@ export default function ModelPicker({ value, provider, onChange, size = "md", al
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-2 right-0 sm:left-0 w-[min(390px,calc(100vw-2rem))] card overflow-hidden animate-pop shadow-card">
+        <div className="model-picker-menu absolute z-50 mt-2 right-0 sm:left-0 w-[min(390px,calc(100vw-2rem))] card overflow-hidden animate-pop shadow-card">
           <div className="p-3 border-b border-line">
             <input
               className="input !py-2 text-sm mb-2"
@@ -235,7 +235,7 @@ function ProviderGroup({
   const expanded = expand || Boolean(query);
 
   return (
-    <div className="rounded-lg" style={{ background: "var(--surface)" }}>
+    <div className="provider-group rounded-lg">
       <button
         type="button"
         className="w-full flex items-center gap-2.5 px-2.5 py-2 text-left text-sm font-semibold hover:bg-surface2 transition-colors rounded-lg"

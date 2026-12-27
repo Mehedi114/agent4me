@@ -55,13 +55,13 @@ export default function AgentsPage() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 md:px-8 py-6 md:py-9 animate-fadeUp">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <div className="page-shell max-w-6xl mx-auto px-4 md:px-8 py-6 md:py-9 animate-fadeUp">
+      <div className="page-heading flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
+          <h1 className="page-title font-extrabold tracking-tight flex items-center gap-2.5">
             <IconBot size={26} style={{ color: "var(--accent)" }} /> Agents
           </h1>
-          <p className="muted text-sm mt-1.5">
+          <p className="page-subtitle muted">
             Persona + model + tools.
           </p>
         </div>

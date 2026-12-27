@@ -121,12 +121,12 @@ export default function ModelsPage() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 md:px-8 py-6 md:py-9 animate-fadeUp">
-      <div className="mb-6">
-        <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
+    <div className="page-shell max-w-6xl mx-auto px-4 md:px-8 py-6 md:py-9 animate-fadeUp">
+      <div className="page-heading mb-6">
+        <h1 className="page-title font-extrabold tracking-tight flex items-center gap-2.5">
           <IconModels size={26} style={{ color: "var(--accent)" }} /> Models & APIs
         </h1>
-        <p className="muted text-sm mt-1.5">
+        <p className="page-subtitle muted">
           Add provider keys here or in the admin panel. Keys are encrypted and only masked hints are shown.
         </p>
       </div>
@@ -134,12 +134,12 @@ export default function ModelsPage() {
       {loading ? (
         <div className="grid md:grid-cols-2 gap-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-52" />)}</div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className="provider-grid grid md:grid-cols-2 gap-4">
           {providers.map((p) => (
-            <section key={p.id} className="card p-5 flex flex-col gap-3">
+            <section key={p.id} className="card card-hover provider-card p-5 flex flex-col gap-3">
               <div className="flex items-start gap-3">
                 <span
-                  className="w-10 h-10 rounded-xl grid place-items-center text-white font-black shrink-0"
+                  className="provider-avatar w-10 h-10 rounded-xl grid place-items-center text-white font-black shrink-0"
                   style={{ background: p.color }}
                 >
                   {p.label.slice(0, 1)}
@@ -215,9 +215,9 @@ export default function ModelsPage() {
                         ? catalogError
                         : `${catalog.length} models discovered`}
                   </div>
-                  <div className="max-h-64 overflow-y-auto scroll-thin flex flex-col gap-1 pr-1">
+                  <div className="catalog-list max-h-64 overflow-y-auto scroll-thin flex flex-col gap-1 pr-1">
                     {catalog.map((entry) => (
-                      <div key={`${entry.platform}:${entry.modelId}`} className="text-xs rounded-lg bg-surface2 px-2 py-1.5">
+                      <div key={`${entry.platform}:${entry.modelId}`} className="catalog-entry text-xs rounded-lg bg-surface2 px-2 py-1.5">
                         <div className="font-semibold">{entry.displayName || entry.modelId}</div>
                         <div className="muted flex items-center justify-between gap-2">
                           <span className="truncate">{entry.platformName} · {entry.modelId}</span>

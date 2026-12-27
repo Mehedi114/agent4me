@@ -658,7 +658,7 @@ function ChatInner() {
           ))}
         </div>
       )}
-      <div className="relative">
+      <div className="composer-wrap relative">
       {mention.open && mentionOpts.length > 0 && (
         <div className="absolute left-0 right-0 bottom-full mb-2 z-40 card p-1.5 pop-up max-h-52 overflow-y-auto scroll-thin flex flex-col gap-0.5">
           {mentionOpts.map((a, i) => (
@@ -676,13 +676,12 @@ function ChatInner() {
         </div>
       )}
       <div
-        className="flex items-end gap-1.5 border water-shell"
+        className="composer-shell flex items-end gap-1.5 border water-shell"
         style={{
           borderRadius: centered ? "1.75rem" : "1.6rem",
           background: "var(--surface)",
           borderColor: "var(--border)",
           padding: centered ? "0.7rem 0.85rem" : "0.35rem 0.75rem",
-          boxShadow: centered ? "var(--shadow)" : "none",
         }}
       >
         <span className="relative shrink-0">
@@ -764,7 +763,7 @@ function ChatInner() {
         </button>
         <textarea
           ref={taRef}
-          className="flex-1 bg-transparent border-none outline-none resize-none leading-6 placeholder:text-muted"
+          className="composer-input flex-1 bg-transparent border-none outline-none resize-none leading-6 placeholder:text-muted"
           style={{
             fontSize: centered ? "1rem" : "0.875rem",
             padding: centered ? "0.4rem 0.25rem" : "0.5rem 0.25rem",
@@ -838,9 +837,9 @@ function ChatInner() {
   );
 
   return (
-    <div className="chat-height flex animate-fadeUp">
+    <div className="chat-height flex animate-fadeUp chat-shell">
       {/* ============ desktop conversations panel ============ */}
-      <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-line bg-bg2/40">
+      <aside className="chat-sidebar hidden md:flex w-72 shrink-0 flex-col border-r border-line">
         <div className="p-3 flex items-center justify-between gap-2 border-b border-line">
           <span className="text-sm font-bold flex items-center gap-2">
             <IconClock size={15} /> Recent
@@ -886,9 +885,9 @@ function ChatInner() {
       )}
 
       {/* ============ main column ============ */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="chat-main flex-1 flex flex-col min-w-0">
         {/* header */}
-        <div className="shrink-0 h-12 flex items-center gap-2 px-3 md:px-5 border-b border-line glass-header">
+        <div className="chat-header shrink-0 h-12 flex items-center gap-2 px-3 md:px-5 border-b border-line glass-header">
           <button
             className="btn btn-ghost btn-icon md:hidden"
             onClick={() => setDrawer(true)}
@@ -928,26 +927,27 @@ function ChatInner() {
 
         {empty ? (
           /* ---------------- clean water home: greeting + composer + recent ---------------- */
-          <div className="flex-1 overflow-y-auto scroll-thin px-4 pb-8">
-            <div className="m-auto w-full max-w-2xl flex flex-col items-center py-8">
-              <img src="/logo.png" alt="" className="w-12 h-12 rounded-2xl mb-5" />
-              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-center mb-6">
+          <div className="chat-empty flex-1 overflow-y-auto scroll-thin px-4 pb-8">
+            <div className="home-hero m-auto w-full max-w-2xl flex flex-col items-center py-8">
+              <img src="/logo.png" alt="" className="home-logo w-14 h-14 rounded-2xl mb-5" />
+              <h1 className="home-title font-bold tracking-tight text-center mb-3">
                 {greeting()}, commander 👋
               </h1>
+              <p className="home-tagline">Your AI workspace for chat, agents, and discovery.</p>
               <div className="w-full">{renderComposer(true)}</div>
 
               {/* prominent Recent section */}
               {conversations.length > 0 && (
-                <div className="w-full mt-7 animate-fadeUp">
+                <div className="recent-section w-full mt-7 animate-fadeUp">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider muted mb-2 px-1">
                     <IconClock size={13} /> Recent
                   </div>
-                  <div className="flex flex-col gap-1">
+                  <div className="recent-list flex flex-col gap-1">
                     {conversations.slice(0, 6).map((c) => (
                       <button
                         key={c.id}
                         onClick={() => openConversation(c.id)}
-                        className="nav-item group text-left"
+                        className="recent-item nav-item group text-left"
                       >
                         <IconChat size={15} className="shrink-0" />
                         <span className="min-w-0 flex-1">
@@ -967,8 +967,8 @@ function ChatInner() {
         ) : (
           <>
             {/* messages */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto scroll-thin px-3 md:px-6">
-              <div className="max-w-3xl mx-auto py-5 flex flex-col gap-5">
+            <div ref={scrollRef} className="chat-messages flex-1 overflow-y-auto scroll-thin px-3 md:px-6">
+              <div className="message-list max-w-3xl mx-auto py-5 flex flex-col gap-5">
                 {loading && (
                   <div className="flex flex-col gap-3">
                     <div className="skeleton h-16 w-2/3" />
@@ -1020,7 +1020,7 @@ function ChatInner() {
             </div>
 
             {/* composer (bottom) */}
-            <div className="shrink-0 border-t border-line px-3 md:px-6 pt-2.5 pb-3 glass-header">
+            <div className="composer-dock shrink-0 border-t border-line px-3 md:px-6 pt-2.5 pb-3 glass-header">
               <div className="max-w-3xl mx-auto">{renderComposer(false)}</div>
             </div>
           </>
@@ -1058,12 +1058,12 @@ function ConvList({
     );
   }
   return (
-    <div className="flex-1 overflow-y-auto scroll-thin p-2 flex flex-col gap-1">
+    <div className="conversation-list flex-1 overflow-y-auto scroll-thin p-2 flex flex-col gap-1">
       {conversations.map((c) => (
         <button
           key={c.id}
           onClick={() => onOpen(c.id)}
-          className={`nav-item !gap-2 group text-left ${activeId === c.id ? "active" : ""}`}
+          className={`conversation-item nav-item !gap-2 group text-left ${activeId === c.id ? "active" : ""}`}
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold">{c.title}</span>
@@ -1097,7 +1097,7 @@ const MessageBubble = memo(function MessageBubble({ m, agent, streaming }: { m: 
 
   if (m.role === "user") {
     return (
-      <div className="flex justify-end animate-fadeUp">
+      <div className="user-message flex justify-end animate-fadeUp">
         <div className="msg-user rounded-2xl rounded-br-md px-4 py-2.5 text-[14.5px] leading-relaxed max-w-[85%] whitespace-pre-wrap break-words">
           {m.content}
         </div>
@@ -1116,7 +1116,7 @@ const MessageBubble = memo(function MessageBubble({ m, agent, streaming }: { m: 
   };
 
   return (
-    <div className="animate-fadeUp">
+    <div className="assistant-message animate-fadeUp">
       <div className="flex items-center gap-2 mb-1.5 flex-wrap">
         <span
           className="w-4 h-4 rounded-full shrink-0"

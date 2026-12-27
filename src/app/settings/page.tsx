@@ -140,10 +140,13 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-8 py-6 md:py-9 animate-fadeUp">
-      <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight flex items-center gap-2.5 mb-1">
-        <IconSettings size={26} style={{ color: "var(--muted)" }} /> Settings
-      </h1>
+    <div className="page-shell max-w-3xl mx-auto px-4 md:px-8 py-6 md:py-9 animate-fadeUp">
+      <div className="page-heading mb-5">
+        <h1 className="page-title font-extrabold tracking-tight flex items-center gap-2.5">
+          <IconSettings size={26} style={{ color: "var(--accent)" }} /> Settings
+        </h1>
+        <p className="page-subtitle muted">Make Agent4Me feel like your workspace.</p>
+      </div>
       
 
       {/* appearance */}
@@ -174,15 +177,13 @@ export default function SettingsPage() {
         </p>
         <div className="flex flex-col sm:flex-row gap-2 max-w-xl">
           <input
-            className="flex-1 rounded-xl px-3 py-2 text-sm outline-none"
-            style={{ background: "var(--bg2)", border: "1px solid var(--border)" }}
+            className="input flex-1 text-sm"
             placeholder="https://….trycloudflare.com"
             value={pcUrl}
             onChange={(e) => setPcUrl(e.target.value)}
           />
           <input
-            className="flex-1 rounded-xl px-3 py-2 text-sm outline-none font-mono"
-            style={{ background: "var(--bg2)", border: "1px solid var(--border)" }}
+            className="input flex-1 text-sm font-mono"
             placeholder="token (token.txt)"
             value={pcToken}
             onChange={(e) => setPcToken(e.target.value)}
