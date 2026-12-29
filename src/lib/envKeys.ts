@@ -6,6 +6,8 @@
  * Convention: provider id uppercased + _API_KEY
  *   openai     → OPENAI_API_KEY
  *   anthropic  → ANTHROPIC_API_KEY
+ *   arena      → ARENA_API_KEY (LLM_API_KEY also accepted — the name used
+ *                when the Arena key was first added to Vercel)
  *   FreeLLMAPI is discovery-only and deliberately has no environment key.
  * Optional base-URL override: <ID>_API_BASE_URL
  */
@@ -16,10 +18,14 @@ export function envEntry(providerId: string): { key?: string; baseUrl?: string }
   const key =
     process.env[`${id}_API_KEY`] ||
     process.env[`${id}_API`] ||
+    (id === "ARENA" ? process.env.LLM_API_KEY : undefined) ||
     (id === "GOOGLE" ? process.env.GEMINI_API_KEY : undefined) ||
     (id === "GITHUB" ? process.env.GITHUB_TOKEN : undefined);
   if (!key) return null;
-  const baseUrl = process.env[`${id}_API_BASE_URL`] || undefined;
+  const baseUrl =
+    process.env[`${id}_API_BASE_URL`] ||
+    (id === "ARENA" ? process.env.LLM_API_BASE_URL : undefined) ||
+    undefined;
   return { key, baseUrl };
 }
 

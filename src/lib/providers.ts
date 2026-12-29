@@ -99,6 +99,18 @@ export const PROVIDERS: ProviderDef[] = [
     keyUrl: "https://openrouter.ai/keys",
   },
   {
+    id: "arena",
+    label: "Arena",
+    blurb: "One Arena key for Claude, GPT, Gemini, DeepSeek, Qwen and Kimi models (api.arena.ai).",
+    color: "#7c3aed",
+    baseUrl: "https://api.arena.ai/v1",
+    dynamicModels: true,
+    models: ["arena-auto"],
+    auth: "bearer",
+    keyFormat: "Arena API key",
+    keyUrl: "https://platform.arena.ai/dashboard/keys",
+  },
+  {
     id: "deepseek",
     label: "DeepSeek",
     blurb: "Cheap, capable chat & reasoner models.",
@@ -234,6 +246,8 @@ export function resolveProvider(model: string, explicit?: string): ProviderDef {
   if (m.startsWith("demo")) return PROVIDER_MAP.demo;
   if (m === "auto" || m.startsWith("auto:") || m.startsWith("freellmapi/"))
     return PROVIDER_MAP.freellmapi;
+  if (m === "arena-auto" || m.startsWith("arena/") || m.startsWith("arena-"))
+    return PROVIDER_MAP.arena;
   if (m.includes("claude")) return PROVIDER_MAP.anthropic;
   if (m.includes("gemini")) return PROVIDER_MAP.google;
   if (m.includes("deepseek")) return PROVIDER_MAP.deepseek;
